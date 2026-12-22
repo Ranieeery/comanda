@@ -35,6 +35,9 @@ services:
       migrate: { condition: service_completed_successfully }
     environment:
       DATABASE_URL: postgres://comanda_app:comanda@postgres:5432/comanda?sslmode=disable
+      PUBLIC_URL: http://localhost:8090
+      LOCAL_LOGIN: "true" # no password, safe only while the port below starts with 127.0.0.1
+      LOCAL_LOGIN_PORT_IS_PRIVATE: "true"
     ports: ["127.0.0.1:8090:8080"]
     healthcheck:
       test: ["CMD", "/comanda", "healthcheck"]

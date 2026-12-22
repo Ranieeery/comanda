@@ -29,9 +29,10 @@ func TestRefusesToStart(t *testing.T) {
 	t.Parallel()
 	migrated, empty := migratedDatabase(t), emptyDatabase(t)
 	for name, c := range map[string]struct{ url, want string }{
-		"as superuser":           {migrated.admin, "Row-Level Security"},
-		"as owner of the tables": {migrated.owner, "Row-Level Security"},
-		"without migrations":     {empty.app, "comanda migrate"},
+		"as superuser":                      {migrated.admin, "Row-Level Security"},
+		"as owner of the tables":            {migrated.owner, "Row-Level Security"},
+		"as member of a role that bypasses": {migrated.member, "Row-Level Security"},
+		"without migrations":                {empty.app, "comanda migrate"},
 	} {
 		s, err := store.Open(t.Context(), c.url)
 		if err == nil {
@@ -46,7 +47,7 @@ func TestRefusesToStart(t *testing.T) {
 func TestReadyDependsOnTheDatabase(t *testing.T) {
 	t.Parallel()
 	s := open(t, migratedDatabase(t).app)
-	h := server.New(s)
+	h := server.New(s, server.Options{})
 	status := func(path string) int {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))

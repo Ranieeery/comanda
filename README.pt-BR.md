@@ -7,7 +7,8 @@ App de finanças pessoais que responde a uma pergunta: **quanto ainda posso gast
 Ele segue o ciclo da fatura do cartão em vez do mês do calendário, sabe quando cada
 parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no seu cartão.
 
-**Status:** planejamento. Ainda não há código. Veja o [roadmap](docs/ROADMAP.md).
+**Status:** início do desenvolvimento. O serviço já tem usuários, sessões e isolamento de
+dados, mas ainda não tem telas. Veja o [roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 
@@ -27,6 +28,25 @@ parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no 
 | Banco de dados | PostgreSQL |
 | Front-end | PWA com React, Vite e TypeScript, embutido no binário Go |
 | Hospedagem | Cloud Run e Neon, com backup criptografado no Cloudflare R2 |
+
+## Como rodar
+
+Requer Docker.
+
+```sh
+docker compose up -d --build --wait
+curl http://localhost:8090/ready
+```
+
+Essa cópia não tem senha e só responde na sua máquina. Não abra a porta dela para a rede.
+
+## Testes
+
+Requer Go 1.27 e Docker. Os testes de integração sobem o próprio PostgreSQL.
+
+```sh
+go test ./...
+```
 
 ## Documentação
 

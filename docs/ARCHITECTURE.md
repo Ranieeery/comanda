@@ -1,6 +1,6 @@
 # Arquitetura
 
-Desenho planejado, ainda sem código. As regras de negócio estão em [PRODUCT.md](PRODUCT.md) e
+Desenho do app. O que já existe está marcado no [roadmap](ROADMAP.md). As regras de negócio estão em [PRODUCT.md](PRODUCT.md) e
 os motivos, em [DECISIONS.md](DECISIONS.md).
 
 ## Visão geral
@@ -105,14 +105,19 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 - Sessão opaca no banco, só com o hash do token, em cookie `HttpOnly`, `Secure` e `SameSite`.
 - Tela de sessões ativas, com opção de encerrar cada uma.
 - Exportar ou excluir dados exige novo login.
-- O modo local sem Google precisa ser ligado por variável, fica acessível só em `localhost` e
-  impede o app de iniciar quando a configuração é de produção.
+- O modo local sem Google precisa ser ligado por variável. O app não inicia se ele estiver
+  ligado com endereço público, no Cloud Run ou com a porta aberta para a rede.
 
 **Isolamento**
 - Toda consulta filtra por usuário no código, e o PostgreSQL confere de novo com Row-Level
   Security.
 - O app se conecta com um papel que não é dono das tabelas, porque o dono ignora as políticas
   por padrão. O usuário atual é definido por transação.
+- As migrações rodam num comando à parte, `comanda migrate`, com a credencial do dono. O serviço
+  nunca recebe essa credencial.
+- O app não inicia se o seu papel puder ignorar o Row-Level Security ou se faltar migração.
+- Login e reconhecimento da sessão acontecem antes de se saber quem é o usuário. Só duas funções
+  no banco passam pela barreira para isso: `auth_sign_in` e `auth_session`.
 
 **Dados**
 - O app não pede CPF, senha de banco nem número de cartão.

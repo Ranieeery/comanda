@@ -8,9 +8,11 @@ Cinco entregas até a v1, sem datas. Cada uma termina em produção e utilizáve
 bater com a fatura do Nubank, centavo por centavo.
 
 ### 1. Base em produção
-- [ ] Serviço Go com PostgreSQL, migrações e front-end embutido
-- [ ] Login com Google, lista de e-mails e modo local
-- [ ] Isolamento por usuário no código e no banco
+- [x] Serviço Go com PostgreSQL e migrações
+- [x] Isolamento por usuário no código e no banco
+- [x] Sessões e modo local
+- [ ] Front-end embutido
+- [ ] Login com Google e lista de e-mails
 - [ ] Contas, categorias e lançamento manual
 - [ ] CI, deploy, alerta de orçamento e backup
 

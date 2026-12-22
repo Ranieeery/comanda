@@ -48,11 +48,13 @@ func createRoles(ctx context.Context) error {
 	defer conn.Close(ctx)
 	_, err = conn.Exec(ctx, `
 		CREATE ROLE comanda_owner LOGIN PASSWORD 'test';
-		CREATE ROLE comanda_app LOGIN PASSWORD 'test'`)
+		CREATE ROLE comanda_app LOGIN PASSWORD 'test';
+		CREATE ROLE bypasses BYPASSRLS;
+		CREATE ROLE member_of_bypasses LOGIN PASSWORD 'test' IN ROLE bypasses, comanda_app`)
 	return err
 }
 
-type database struct{ admin, owner, app string } // connection URLs, one per role
+type database struct{ admin, owner, app, member string } // connection URLs, one per role
 
 func emptyDatabase(t *testing.T) database {
 	t.Helper()
@@ -73,6 +75,8 @@ func emptyDatabase(t *testing.T) database {
 		admin: as(nil),
 		owner: as(url.UserPassword("comanda_owner", "test")),
 		app:   as(url.UserPassword("comanda_app", "test")),
+
+		member: as(url.UserPassword("member_of_bypasses", "test")),
 	}
 }
 

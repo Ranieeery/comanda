@@ -8,15 +8,33 @@ import (
 	"github.com/Ranieeery/comanda/internal/store"
 )
 
-type server struct{ db *store.Store }
+type Options struct {
+	Secure     bool // the browser reaches the app over HTTPS
+	LocalLogin bool // see config.Config
+}
 
-func New(db *store.Store) http.Handler {
-	s := &server{db: db}
+type server struct {
+	db     *store.Store
+	secure bool
+}
+
+func New(db *store.Store, opts Options) http.Handler {
+	s := &server{db: db, secure: opts.Secure}
 	mux := http.NewServeMux()
 	// Cloud Run reserves some paths that end in z, so /healthz is avoided.
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /ready", s.ready)
-	return logged(headers(recovered(limited(mux))))
+
+	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
+	mux.HandleFunc("POST /api/auth/logout", s.signedIn(s.logout))
+
+	// Refuses state changes started by other sites, on top of the SameSite cookie.
+	var h http.Handler = http.NewCrossOriginProtection().Handler(mux)
+	if opts.LocalLogin {
+		mux.HandleFunc("POST /api/auth/local", s.localLogin)
+		h = localOnly(h)
+	}
+	return logged(headers(recovered(limited(h))))
 }
 
 func (s *server) ready(w http.ResponseWriter, r *http.Request) {

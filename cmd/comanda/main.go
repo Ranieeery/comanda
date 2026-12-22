@@ -59,9 +59,14 @@ func serve(ctx context.Context) error {
 	}
 	defer db.Close()
 
+	if cfg.LocalLogin {
+		slog.Warn("local login is on: whoever reaches this server is the owner")
+	}
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           server.New(db),
+		Addr: cfg.Addr,
+		Handler: server.New(db, server.Options{
+			Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

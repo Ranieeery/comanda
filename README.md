@@ -8,7 +8,8 @@ It follows the credit card billing cycle instead of the calendar month, knows wh
 installment plan ends, and keeps a tab (a *comanda*) for every person who bought something
 on your card.
 
-**Status:** planning. There is no code yet. See the [roadmap](docs/ROADMAP.md).
+**Status:** early development. The service has users, sessions and data isolation, but no
+screens yet. See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 
@@ -28,6 +29,26 @@ on your card.
 | Database | PostgreSQL |
 | Front end | PWA with React, Vite and TypeScript, embedded in the Go binary |
 | Hosting | Cloud Run and Neon, with encrypted backups in Cloudflare R2 |
+
+## Running it
+
+Requires Docker.
+
+```sh
+docker compose up -d --build --wait
+curl http://localhost:8090/ready
+```
+
+This copy has no password and answers only on your machine. Do not open its port to the
+network.
+
+## Tests
+
+Requires Go 1.27 and Docker. The integration tests start their own PostgreSQL.
+
+```sh
+go test ./...
+```
 
 ## Documentation
 
