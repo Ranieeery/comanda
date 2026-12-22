@@ -1,0 +1,50 @@
+# Runs the app on this machine: docker compose up -d --build --wait, then http://localhost:8090.
+# The passwords are public examples, reachable only from this machine. Never reuse them.
+name: comanda
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: comanda
+      POSTGRES_USER: comanda_owner
+      POSTGRES_PASSWORD: comanda
+    configs:
+      - source: app-role
+        target: /docker-entrypoint-initdb.d/app-role.sql
+    volumes: [pgdata:/var/lib/postgresql]
+    ports: ["127.0.0.1:5434:5432"]
+    healthcheck:
+      # Over TCP: the temporary server of the first start only listens on a socket.
+      test: pg_isready -U comanda_owner -d comanda -h 127.0.0.1
+      interval: 2s
+      retries: 20
+
+  migrate:
+    build: .
+    command: migrate
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      MIGRATION_DATABASE_URL: postgres://comanda_owner:comanda@postgres:5432/comanda?sslmode=disable
+
+  app:
+    build: .
+    restart: on-failure
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgres://comanda_app:comanda@postgres:5432/comanda?sslmode=disable
+    ports: ["127.0.0.1:8090:8080"]
+    healthcheck:
+      test: ["CMD", "/comanda", "healthcheck"]
+      interval: 2s
+      timeout: 4s
+      retries: 10
+
+configs:
+  app-role:
+    content: CREATE ROLE comanda_app LOGIN PASSWORD 'comanda';
+
+volumes:
+  pgdata:

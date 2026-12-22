@@ -1,0 +1,120 @@
+// Command comanda serves the personal finance app.
+//
+//	comanda [serve]      runs the API
+//	comanda migrate      applies the pending database migrations
+//	comanda healthcheck  asks a running server if it is ready
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Ranieeery/comanda/internal/config"
+	"github.com/Ranieeery/comanda/internal/server"
+	"github.com/Ranieeery/comanda/internal/store"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	var err error
+	switch command {
+	case "serve":
+		err = serve(ctx)
+	case "migrate":
+		err = migrate(ctx)
+	case "healthcheck": // the image has no shell or curl
+		err = healthcheck(ctx)
+	default:
+		err = errors.New("unknown command, use serve, migrate or healthcheck")
+	}
+	if err != nil {
+		slog.Error("comanda stopped", "command", command, "error", err)
+		os.Exit(1)
+	}
+}
+
+func serve(ctx context.Context) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           server.New(db),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       90 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	slog.Info("comanda started", "addr", cfg.Addr)
+
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	// Cloud Run kills the container 10 seconds after asking it to stop.
+	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+	defer cancel()
+	return srv.Shutdown(stop)
+}
+
+// migrate connects as the owner of the tables. The server never receives this URL.
+func migrate(ctx context.Context) error {
+	url := os.Getenv("MIGRATION_DATABASE_URL")
+	if url == "" {
+		return errors.New("MIGRATION_DATABASE_URL is required")
+	}
+	applied, err := store.Migrate(ctx, url)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	slog.Info("database is up to date", "applied", applied)
+	return nil
+}
+
+func healthcheck(ctx context.Context) error {
+	_, port, err := net.SplitHostPort(config.Addr())
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/ready", nil)
+	if err != nil {
+		return err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return errors.New(res.Status)
+	}
+	return nil
+}
