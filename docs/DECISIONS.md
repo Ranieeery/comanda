@@ -1,0 +1,85 @@
+# Decisões
+
+Decisões tomadas no planejamento, em 22/12/2026. Para mudar uma, acrescente uma nova entrada e
+marque a antiga como substituída.
+
+## Produto
+
+### D1. Uso diário antes de portfólio
+**Por quê:** o uso real gera problemas reais, que valem mais numa entrevista do que recursos
+feitos para impressionar. Apps como o Visor já cobrem boa parte do escopo. O que justifica este
+são as comandas, o ciclo pelo fechamento, o custo zero e o controle dos próprios dados.
+
+### D2. O mês vai de um fechamento ao outro
+**Descartado:** mês do calendário e mês do vencimento da fatura.
+**Por quê:** a compra pesa na hora em que é feita, e o total do ciclo no cartão pode ser
+comparado com a fatura.
+
+### D3. O ciclo começa do zero
+**Descartado:** levar a sobra ou o estouro para o ciclo seguinte.
+**Por quê:** o número continua simples. O estouro não some: aparece como dinheiro que deixou de
+ser guardado.
+
+### D4. Dois números para o cartão
+**Por quê:** a compra de outra pessoa não consome seu orçamento, mas ocupa seu limite. Um número
+só esconderia uma das duas coisas.
+
+### D5. A comanda é o centro da divisão de gastos
+**Por quê:** dá nome ao app e descreve a relação inteira com uma pessoa, em vez de dívidas
+soltas. Pessoas não precisam de conta, mas poderão ser ligadas a uma no futuro.
+
+### D6. Entrada manual e OFX
+**Descartado na v1:** CSV, Open Finance e leitura de notificações do banco.
+**Por quê:** o lançamento manual cobre a hora da compra, e o OFX corrige o que faltou. A API
+comercial de Open Finance não cabe no orçamento. O
+[acesso pessoal da Pluggy](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use) lê os
+próprios dados, mas a documentação não informa preço nem limites. Ler notificações exigiria um
+app nativo.
+
+### D7. O nome é Comanda
+**Contra:** a palavra é comum em sistemas para restaurantes.
+**Por quê:** é concreta, fácil de lembrar e vira linguagem dentro do app. Não foi feita pesquisa
+de marca.
+
+## Técnica
+
+### D8. PWA em vez de app nativo
+**Por quê:** um código só para computador, Android e iOS. Instalar um app nativo no iPhone de
+amigos exigiria, na prática, o programa pago da Apple. Na tela de início, o PWA do iOS
+[aceita push](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+### D9. Só Go, num único serviço
+**Descartado:** Java, e Java com Go.
+**Por quê:** inicia rápido e usa pouca memória, o que ajuda num plano gratuito que desliga
+quando está parado. Dois serviços para poucos usuários seriam complexidade sem motivo.
+
+### D10. React embutido no binário
+**Por quê:** um deploy e uma origem. O autor já usa React, Vite e TypeScript em outro PWA.
+
+### D11. Offline só para ver e lançar
+**Descartado:** sincronização completa.
+**Por quê:** só inserir evita conflitos de edição. A conciliação já resolve compras repetidas.
+
+### D12. Google com lista de e-mails
+**Descartado:** chave de convite e, por ora, login próprio.
+**Por quê:** o Google já comprova o e-mail, então a chave seria redundante. O login próprio
+entra depois sem migração, porque usuário e forma de login ficam separados.
+
+### D13. Sessão no banco em vez de JWT
+**Por quê:** há um só cliente, na mesma origem. A sessão no banco pode ser encerrada na hora e
+dispensa a rotação de tokens.
+
+### D14. Cloud Run e Neon
+**Descartado:** VM gratuita da Oracle, mantida como plano B.
+**Por quê:** não há servidor para administrar. A Oracle
+[pode recuperar VMs gratuitas ociosas](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm),
+que é o perfil deste app.
+
+### D15. Row-Level Security além do filtro no código
+**Por quê:** um filtro esquecido numa consulta mostraria os dados financeiros de outra pessoa.
+O banco é a segunda barreira.
+
+### D16. Repositório público com licença MIT
+**Por quê:** a segurança não depende de esconder o código. A licença exclui garantia e
+responsabilidade sobre o software, mas não sobre os dados de amigos na instância do autor. Por
+isso, convites só depois da entrega 5.

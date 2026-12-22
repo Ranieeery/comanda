@@ -1,0 +1,77 @@
+# Roadmap
+
+Cinco entregas até a v1, sem datas. Cada uma termina em produção e utilizável.
+
+## v1
+
+**Pronta quando** o autor passar um ciclo inteiro só com o app e o total do ciclo no cartão
+bater com a fatura do Nubank, centavo por centavo.
+
+### 1. Base em produção
+- [ ] Serviço Go com PostgreSQL, migrações e front-end embutido
+- [ ] Login com Google, lista de e-mails e modo local
+- [ ] Isolamento por usuário no código e no banco
+- [ ] Contas, categorias e lançamento manual
+- [ ] CI, deploy, alerta de orçamento e backup
+
+**Pronta quando** um lançamento feito no celular aparece no computador, um usuário não lê os
+dados de outro nem com o filtro do código removido, e um backup foi restaurado.
+
+### 2. Importação e parcelas
+- [ ] OFX do Nubank, do cartão e da conta
+- [ ] Limpeza de dados de terceiros e deduplicação
+- [ ] Revisão, conciliação e opção de desfazer
+- [ ] Parcelas, com término, estorno e antecipação
+- [ ] Transferências e pagamento de fatura
+
+**Pronta quando** importar o mesmo arquivo duas vezes não muda nada, e a primeira importação
+mostra as parcelas futuras e quando cada uma acaba.
+
+### 3. Posso gastar
+- [ ] Ciclo e fechamento editável
+- [ ] Renda, valor a guardar e gastos fixos
+- [ ] "Posso gastar" e "limite livre" na tela inicial
+- [ ] Fixo, parcelado e ocasional
+- [ ] Previsão do que sai da conta
+- [ ] Resultado do ciclo no histórico
+
+**Pronta quando** a tela inicial responde quanto ainda dá para gastar sem nenhum toque.
+
+### 4. Comandas
+- [ ] Pessoas e comandas
+- [ ] Compra inteira ou dividida, com parcelas
+- [ ] Pagamentos, inclusive parciais
+- [ ] Aviso de atraso
+
+**Pronta quando** o app mostra quanto cada pessoa deve agora e nos próximos ciclos.
+
+### 5. Offline e controle dos dados
+- [ ] Últimos dados e lançamento de compras sem conexão
+- [ ] Exportação e exclusão da conta
+- [ ] Sessões ativas e novo login para ações sensíveis
+
+**Pronta quando** uma compra lançada em modo avião chega ao servidor uma única vez. A partir
+daqui, amigos podem ser convidados.
+
+## Pontos em aberto
+
+| Ponto | Como resolver | Até |
+| --- | --- | --- |
+| A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Entrega 2 |
+| O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Entrega 2 |
+| Em qual ciclo cai a compra feita no dia do fechamento? | Conferir na fatura fechada | Entrega 3 |
+| Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
+| Como ligar `comanda.raniery.dev` ao Cloud Run sem custo? | Verificar antes do primeiro deploy | Entrega 1 |
+
+## Depois da v1
+
+1. Notificações push de vencimento e de comanda em atraso
+2. Metas
+3. CSV de outros bancos
+4. Open Finance, se for gratuito
+5. Amigos ligados às suas comandas
+6. Login próprio e desbloqueio por biometria
+7. Investimentos
+8. Imposto de renda
+9. Várias moedas
+10. Renda variável

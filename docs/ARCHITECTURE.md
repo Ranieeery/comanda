@@ -1,0 +1,146 @@
+# Arquitetura
+
+Desenho planejado, ainda sem código. As regras de negócio estão em [PRODUCT.md](PRODUCT.md) e
+os motivos, em [DECISIONS.md](DECISIONS.md).
+
+## Visão geral
+
+```mermaid
+flowchart LR
+  P["PWA<br/>celular e computador"]
+  G["Google<br/>login"]
+  subgraph CR["Cloud Run"]
+    S["Serviço Go<br/>API + arquivos do PWA"]
+  end
+  D[("Neon<br/>PostgreSQL")]
+  J["Backup diário"]
+  R[("R2<br/>backup criptografado")]
+
+  P -- "mesma origem, HTTPS" --> S
+  P -- "prova de identidade" --> G
+  S -- "valida o login" --> G
+  S --> D
+  J -- "lê" --> D
+  J -- "cifra e envia" --> R
+```
+
+O binário Go serve a API e os arquivos do front-end. Há um deploy só, uma origem só e nenhum
+CORS. Para rodar por conta própria, bastam o app e um PostgreSQL.
+
+A API é descrita em OpenAPI, e o cliente TypeScript é gerado a partir dela.
+
+## Convenções de dados
+
+- **Dinheiro** é inteiro em centavos. Nunca ponto flutuante.
+- **Datas de compra e de fechamento** são datas de calendário, sem hora, no fuso do usuário
+  (padrão `America/Sao_Paulo`).
+- **Instantes**, como criação e alteração, são gravados em UTC.
+- **Divisão com resto:** os centavos que sobram vão para a primeira parcela ou parte, e a soma
+  sempre bate com o total. A importação corrige o valor se o banco dividir de outro jeito.
+- **Toda tabela com dados de usuário** tem `user_id`.
+- **Usuário e forma de login** ficam em tabelas separadas, para aceitar outro login no futuro.
+
+## Importação de OFX
+
+```mermaid
+flowchart LR
+  A["Arquivo OFX"] --> B["Ler em memória"]
+  B --> C["Limpar dados<br/>de terceiros"]
+  C --> D["Descartar<br/>já importados"]
+  D --> E["Conciliar"]
+  E --> F["Revisão do usuário"]
+  F --> G["Gravar tudo<br/>ou nada"]
+```
+
+O arquivo original nunca é gravado. Uma importação inteira pode ser desfeita.
+
+### Como é o OFX do Nubank
+
+Observado em arquivos reais de dezembro de 2026:
+
+| Fato | Consequência |
+| --- | --- |
+| A fatura aberta pode ser exportada | Importar o mesmo ciclo várias vezes é o uso normal |
+| O `FITID` se repete: IOF, estorno e crédito podem usar o da compra | O `FITID` sozinho não serve como chave única |
+| As parcelas trazem `Parcela 2/12` no texto | A primeira importação já cria as parcelas futuras |
+| Parcelas de ciclos anteriores vêm com a data de abertura do ciclo | A data não serve para conciliar parcelas |
+| O pagamento da fatura aparece na conta e no cartão | Os dois lados viram uma transferência só |
+| O Pix traz nome, CPF parcial ou CNPJ, banco, agência e conta | O texto é limpo antes de gravar, e só o nome fica |
+| O arquivo do cartão declara `USASCII`/`1252`, mas o conteúdo é UTF-8 | A codificação declarada não é confiável |
+| O CSV da conta tem os mesmos identificadores do OFX | O CSV não acrescenta nada para o Nubank |
+
+### Deduplicação
+
+A chave é `FITID` + valor + texto já limpo, por conta. Calcular a chave depois da limpeza evita
+guardar dados de terceiros por engano.
+
+### Conciliação com o lançamento manual
+
+| Situação | O que o app faz |
+| --- | --- |
+| Mesmo valor e data próxima | Vincula e mantém a categoria e a comanda |
+| Parecido, mas divergente | Pergunta se é a mesma compra. O padrão é sim, com o valor importado |
+| "São duas compras" | Mantém as duas |
+| Parcela prevista | Concilia por loja, valor e número da parcela |
+| Sem par | Entra como lançamento novo |
+
+O app nunca soma dois lançamentos sozinho. Nada é gravado antes da revisão.
+
+## Offline
+
+Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compras.
+
+- Cada compra recebe um UUID no aparelho. Reenviar a mesma compra não a duplica.
+- A fila é enviada quando o app abre com conexão. O desenho não depende da Background Sync API,
+  que tem suporte limitado entre navegadores.
+- Compras pendentes aparecem marcadas até o servidor confirmar.
+- Se a sessão expirar, a fila espera o próximo login do mesmo usuário.
+- Sair da conta apaga os dados do aparelho. Se houver compras pendentes, o app avisa antes.
+
+## Segurança
+
+**Acesso**
+- Login com Google, restrito a uma lista de e-mails guardada em secret. O usuário é
+  identificado pelo `sub` do Google, não pelo e-mail.
+- Sessão opaca no banco, só com o hash do token, em cookie `HttpOnly`, `Secure` e `SameSite`.
+- Tela de sessões ativas, com opção de encerrar cada uma.
+- Exportar ou excluir dados exige novo login.
+- O modo local sem Google precisa ser ligado por variável, fica acessível só em `localhost` e
+  impede o app de iniciar quando a configuração é de produção.
+
+**Isolamento**
+- Toda consulta filtra por usuário no código, e o PostgreSQL confere de novo com Row-Level
+  Security.
+- O app se conecta com um papel que não é dono das tabelas, porque o dono ignora as políticas
+  por padrão. O usuário atual é definido por transação.
+
+**Dados**
+- O app não pede CPF, senha de banco nem número de cartão.
+- De outras pessoas, guarda só o nome.
+- Logs não trazem valores, descrições nem e-mails.
+- Os testes usam só dados fictícios. O `.gitignore` recusa extratos, e o CI procura segredos.
+
+**Borda**
+- Limite de requisições no login e na importação, limite de tamanho do arquivo e Content
+  Security Policy.
+
+## Hospedagem e custo
+
+Meta de R$ 0 por mês e teto de R$ 30. Limites consultados em 22/12/2026:
+
+| Serviço | Plano gratuito |
+| --- | --- |
+| [Cloud Run](https://cloud.google.com/run/pricing) | 2 milhões de requisições, 180 mil vCPU-segundos e 360 mil GiB-segundos por mês |
+| [Neon](https://neon.com/pricing) | 1 GB e 100 CU-horas por projeto. Suspende após 5 min parado e restaura só as últimas 6 horas |
+
+- No máximo uma instância e alerta de orçamento.
+- O primeiro acesso depois de um tempo parado é mais lento. O PWA mostra os últimos dados
+  enquanto espera.
+- O app roda em qualquer lugar com Docker e PostgreSQL. A Oracle Cloud é o plano B.
+
+### Backup
+
+- Diário, cifrado antes de sair do ambiente que o gera, com destino a um bucket privado no R2.
+- A chave privada fica só com o dono, fora do GitHub e da nuvem.
+- Nunca é publicado como artefato do GitHub, porque o repositório é público.
+- Só conta como pronto depois de uma restauração testada.

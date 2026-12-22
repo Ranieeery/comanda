@@ -1,0 +1,109 @@
+# Produto
+
+O que o Comanda faz e as regras que valem em todo lugar. Os motivos estão em
+[DECISIONS.md](DECISIONS.md).
+
+## Objetivo
+
+Ferramenta de uso diário do autor e, por consequência, peça de portfólio. Quando os dois
+objetivos entram em conflito, o uso diário ganha.
+
+O app deve responder, em 5 segundos:
+
+1. Quanto ainda posso gastar neste ciclo?
+2. Quanto do meu gasto é fixo, parcelado ou ocasional?
+3. O que no meu cartão é de outra pessoa, e quanto ela me deve?
+4. Que parcelas vêm por aí, e quando acabam?
+
+**Usuários:** o autor e, depois, amigos convidados. Não é um produto comercial.
+
+## Vocabulário
+
+| Termo | Significado |
+| --- | --- |
+| **Ciclo** | Período entre um fechamento da fatura e o seguinte. É o "mês" do app. |
+| **Posso gastar** | Quanto resta do orçamento do ciclo. |
+| **Limite livre** | Quanto resta do limite do cartão. |
+| **Pessoa** | Alguém que usou seu cartão ou divide um gasto. Não precisa ter conta no app. |
+| **Comanda** | A conta aberta com uma pessoa: o que ela consumiu, o que já pagou e o que deve. |
+| **Gasto fixo** | Recorrente, com valor certo ou estimado. |
+| **Gasto parcelado** | Compra dividida em parcelas, uma por ciclo. |
+| **Gasto ocasional** | Todo o resto. |
+
+## Regras
+
+### Ciclo
+
+- O fechamento do cartão principal define o ciclo, inclusive para Pix e débito.
+- Uma compra feita depois do fechamento pesa no ciclo seguinte.
+- A data de fechamento pode ser editada em cada fatura.
+
+### Posso gastar
+
+```
+renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocasionais
+```
+
+- A renda é fixa. O valor a guardar é configurável.
+- Só entra a sua parte de cada gasto. O que está na comanda de outra pessoa fica fora.
+- A compra pesa quando é feita, não quando a fatura vence.
+- Pagamento de fatura e movimento entre contas próprias são transferências, nunca gastos.
+- Uma tela separada mostra o que sai da conta e quando, incluindo as faturas.
+
+**Virada do ciclo.** O número recomeça do zero. A sobra soma ao que foi guardado e o estouro
+desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
+
+| Gasto ocasional | Resultado | Guardado de verdade |
+| --- | --- | --- |
+| R$ 550 | sobra de R$ 150 | R$ 650 |
+| R$ 850 | estouro de R$ 150 | R$ 350 |
+
+### Limite do cartão
+
+- O usuário informa o limite, porque ele não vem no OFX.
+- Tudo o que está no cartão ocupa o limite, inclusive parcelas futuras e compras de outras
+  pessoas.
+- Para uma compra no crédito, vale o menor entre "posso gastar" e "limite livre".
+
+### Parcelas
+
+- O usuário informa o total e o número de parcelas, e o app cria as futuras.
+- Dá para cadastrar uma compra em andamento, por exemplo "estou na 4/10".
+- Cada compra mostra a data da última parcela e quanto libera por ciclo quando acabar.
+- Estorno e antecipação fazem parte da v1.
+
+### Gastos fixos
+
+- Podem ter valor certo ou estimado, como a conta de luz.
+- A estimativa vale até o valor real chegar.
+
+### Comandas
+
+- Não há limite de pessoas.
+- Uma compra pode ir inteira para a comanda de alguém ou ser dividida entre várias pessoas.
+- Numa compra parcelada, a dívida entra na comanda uma parcela por ciclo.
+- O pagamento da pessoa abate a comanda e não conta como renda. Pode ser parcial.
+- O total da fatura continua inteiro, porque quem paga o banco é o dono do cartão.
+- Um atraso gera um aviso com o valor em aberto, sem reduzir o "posso gastar".
+- Na v1, cada pessoa tem uma única comanda, que continua aberta entre os ciclos.
+
+Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comanda da Ana",
+"Fechar a comanda".
+
+### Categorias
+
+- O app lembra a última categoria usada em cada loja e a aplica.
+- A pessoa é só sugerida, porque a mesma loja pode ser sua ou de outra pessoa.
+
+## Interface
+
+- Pensada primeiro para o celular, com telas próprias para o computador.
+- "Posso gastar" domina a tela inicial.
+- Visual limpo de fintech, com temas claro e escuro. Referências: Visor e Pierre.
+- Interface em português do Brasil.
+
+## Fora da v1
+
+Metas, imposto de renda, investimentos, várias moedas, renda variável, notificações push,
+Open Finance, CSV e histórico anterior à fatura aberta. A ordem está no
+[roadmap](ROADMAP.md#depois-da-v1).

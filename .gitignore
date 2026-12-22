@@ -1,0 +1,17 @@
+# Extratos reais nunca entram no repositório.
+# Exemplos fictícios para testes ficam em pastas testdata/.
+*.ofx
+*.OFX
+*.csv
+*.CSV
+!**/testdata/*.ofx
+!**/testdata/*.csv
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Backups
+*.dump
+*.age

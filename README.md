@@ -1,0 +1,44 @@
+**English** | [Português](README.pt-BR.md)
+
+# Comanda
+
+Personal finance app that answers one question: **how much can I still spend this month?**
+
+It follows the credit card billing cycle instead of the calendar month, knows when each
+installment plan ends, and keeps a tab (a *comanda*) for every person who bought something
+on your card.
+
+**Status:** planning. There is no code yet. See the [roadmap](docs/ROADMAP.md).
+
+## What it will do
+
+- **How much I can spend:** income minus savings, fixed expenses, installments and what was
+  already spent in the cycle.
+- **Installments:** what is coming, when each plan ends and how much it frees per month.
+- **Tabs with other people:** assign all or part of a purchase to someone and track what they
+  owe you, installment by installment.
+- **Bank import:** Nubank OFX files, card and account, reviewed before anything is saved.
+- **Offline entry:** record a purchase without a connection and sync it later.
+
+## Planned stack
+
+| Layer | Choice |
+| --- | --- |
+| Back end | Go, a single service |
+| Database | PostgreSQL |
+| Front end | PWA with React, Vite and TypeScript, embedded in the Go binary |
+| Hosting | Cloud Run and Neon, with encrypted backups in Cloudflare R2 |
+
+## Documentation
+
+The documents are in Portuguese.
+
+- [Product](docs/PRODUCT.md): scope, vocabulary and rules
+- [Architecture](docs/ARCHITECTURE.md): components, import, offline and security
+- [Decisions](docs/DECISIONS.md): what was chosen and why
+- [Roadmap](docs/ROADMAP.md): deliveries, open questions and what comes later
+
+## License
+
+[MIT](LICENSE). The software is provided as is, without warranty. If you host it, you are
+responsible for the data you store in it.
