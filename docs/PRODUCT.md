@@ -168,6 +168,6 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 
 ## Fora da v1
 
-Metas, imposto de renda, investimentos, várias moedas, renda variável, notificações push,
+Metas, imposto de renda, investimentos, várias moedas, renda variável,
 Open Finance, CSV e histórico anterior à fatura aberta. A ordem está no
 [roadmap](ROADMAP.md#depois-da-v1).

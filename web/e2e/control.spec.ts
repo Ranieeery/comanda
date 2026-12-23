@@ -63,6 +63,25 @@ test('an ad blocker does not take the app away', async ({ page, context }) => {
   await context.setOffline(false)
 })
 
+test('looks for a new version when the person comes back', async ({ page }) => {
+  await page.addInitScript(() => {
+    ServiceWorkerRegistration.prototype.update = function () {
+      document.documentElement.dataset.looked = String(Number(document.documentElement.dataset.looked ?? 0) + 1)
+      return Promise.resolve(this)
+    }
+  })
+  await signIn(page)
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  const html = page.locator('html')
+  await comeBack(page)
+  await expect(html).not.toHaveAttribute('data-looked') // it has just loaded
+  await page.clock.setFixedTime(Date.now() + 11 * 60 * 1000)
+  await comeBack(page)
+  await expect(html).toHaveAttribute('data-looked', '1')
+  await comeBack(page)
+  await expect(html).toHaveAttribute('data-looked', '1')
+})
+
 test('something recorded offline can be given up', async ({ page, context }) => {
   await signIn(page)
   await expect(slip(page)).toBeVisible()

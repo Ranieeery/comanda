@@ -142,6 +142,9 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 - Se a sessão expirar, a fila espera o próximo login do mesmo usuário.
 - Os arquivos do app ficam no aparelho por um service worker, que nunca guarda dados. Os dados
   ficam no `localStorage`, sem cifra: quem os protege é o bloqueio do aparelho.
+- O navegador só procura uma versão nova ao carregar a página, e um app instalado pode ficar dias
+  aberto. Por isso o app também procura quando a pessoa volta a ele, no máximo a cada 10 minutos. A
+  troca espera se houver algo sendo digitado.
 - Bloqueadores como o AdGuard apagam o `<link rel="manifest">` de quase todos os sites e podem
   esvaziar o cache. Sem o manifesto, o Android instala só uma página com barra de navegador. O app
   repõe os dois ao abrir.
