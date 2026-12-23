@@ -662,6 +662,12 @@ test('invites to install the app', async ({ page, browser }) => {
   await page.reload()
   await expect(slip(page).or(page.getByRole('heading', { level: 1, name: 'Ajustes' }))).toBeVisible()
   await expect(note(page)).toHaveCount(0)
+  await open(page, 'Ajustes')
+  await expect(page.getByText('O navegador não ofereceu a instalação direta.')).toBeVisible()
+  await page.addInitScript(() => Object.assign(navigator, { getInstalledRelatedApps: async () => [{ platform: 'webapp' }] }))
+  await page.reload()
+  await expect(page.getByText('O Comanda já está instalado neste aparelho.')).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
 
   // A phone whose browser has no such offer gets the steps.
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })

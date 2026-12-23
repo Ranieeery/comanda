@@ -87,7 +87,8 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
             <p className="soft">
               {way === 'button' && 'Abre direto da tela inicial, sem a barra do navegador.'}
               {way === 'ios' && iosSteps}
-              {way === 'soon' && 'O botão de instalar aparece aqui quando o navegador libera, depois de um pouco de uso. Se você já instalou, abra pelo ícone.'}
+              {way === 'elsewhere' && 'O Comanda já está instalado neste aparelho. Abra pelo ícone amarelo, na lista de apps.'}
+              {way === 'refused' && 'O navegador não ofereceu a instalação direta. No menu dele, toque em Instalar.'}
               {way === 'menu' && 'No menu do navegador, procure Instalar app ou Adicionar à tela inicial.'}
             </p>
           </section>
