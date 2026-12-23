@@ -1,1 +1,6 @@
 * text=auto eol=lf
+
+# A barra de linguagens do GitHub mostra só o app, sem testes do front-end nem código gerado.
+web/e2e/** -linguist-detectable
+web/src/**/*.test.ts -linguist-detectable
+web/src/api/schema.d.ts linguist-generated
