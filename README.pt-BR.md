@@ -8,7 +8,8 @@ Ele segue o ciclo da fatura do cartão em vez do mês do calendário, sabe quand
 parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no seu cartão.
 
 **Status:** início do desenvolvimento. Já dá para registrar o que entra e o que sai, por
-conta e categoria, no celular e no computador. Os recursos abaixo vêm a seguir. Veja o [roadmap](docs/ROADMAP.md).
+conta e categoria, com telas para celular e computador. Ainda não está no ar, e os recursos
+abaixo vêm a seguir. Veja o [roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 
