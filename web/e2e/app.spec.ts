@@ -17,6 +17,11 @@ const test = base.extend<{ page: Page }>({
 
 const slip = (page: Page) => page.locator('.slip .big')
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
+// Waits for the new screen, because the old one also has rows with the same words.
+async function open(page: Page, name: string) {
+  await nav(page, name).click()
+  await expect(page.getByRole('heading', { level: 1, name })).toBeAttached()
+}
 const add = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Lançar' })
 const dialog = (page: Page) => page.getByRole('dialog')
 const send = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true }).click()
@@ -175,7 +180,7 @@ test('what is recorded on the phone shows up on the computer', async ({ page, br
 
 test('other months and the statement', async ({ page }) => {
   await signIn(page)
-  await nav(page, 'Extrato').click()
+  await open(page, 'Extrato')
   await expect(page.locator('.row')).toHaveCount(4)
   await page.getByRole('button', { name: 'Mês anterior' }).click()
   await expect(page.getByText(/^Nada lançado em/)).toBeVisible()
@@ -185,7 +190,7 @@ test('other months and the statement', async ({ page }) => {
 
 test('accounts and categories', async ({ page }) => {
   await signIn(page)
-  await nav(page, 'Ajustes').click()
+  await open(page, 'Ajustes')
   await page.getByRole('button', { name: /Cartão Teste/ }).click()
   await send(page, 'Excluir conta')
   await send(page, 'Excluir mesmo assim')
@@ -205,7 +210,7 @@ test('accounts and categories', async ({ page }) => {
   await page.getByRole('button', { name: 'Mercado' }).click()
   await send(page, 'Excluir categoria')
   await send(page, 'Excluir mesmo assim')
-  await nav(page, 'Início').click()
+  await open(page, 'Início')
   await expect(page.locator('.items')).toContainText('Sem categoria')
 })
 
@@ -236,7 +241,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('sign-in')
     await signIn(page)
     for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Ajustes', 'settings']] as const) {
-      await nav(page, name).click()
+      await open(page, name)
       await expect(page.locator('.row').first()).toBeVisible()
       await check(title)
     }
@@ -269,7 +274,7 @@ test('offers the login with Google and explains a refusal', async ({ page }) => 
 
 test('signs out', async ({ page }) => {
   await signIn(page)
-  await nav(page, 'Ajustes').click()
+  await open(page, 'Ajustes')
   await page.getByRole('button', { name: 'Sair' }).click()
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
   await page.reload()

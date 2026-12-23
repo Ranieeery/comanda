@@ -54,6 +54,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm audit --audit-level=high
+      - run: node --test ../deploy/
 
   # The real image and database, used through a browser.
   e2e:

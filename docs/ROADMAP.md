@@ -13,10 +13,11 @@ bater com a fatura do Nubank, centavo por centavo.
 - [x] Sessões e modo local
 - [x] Front-end embutido
 - [x] Login com Google e lista de e-mails
-- [ ] Limite de requisições no login
+- [x] Limite de requisições no login
 - [x] API de contas, categorias e lançamento manual
 - [x] Telas de contas, categorias e lançamento manual
-- [ ] CI, deploy, alerta de orçamento e backup
+- [x] CI e alerta de orçamento
+- [ ] Deploy e backup
 
 **Pronta quando** um lançamento feito no celular aparece no computador, um usuário não lê os
 dados de outro nem com o filtro do código removido, e um backup foi restaurado.
@@ -68,7 +69,6 @@ daqui, amigos podem ser convidados.
 | Em qual ciclo cai a compra feita no dia do fechamento? | Conferir na fatura fechada | Entrega 3 |
 | Uma compra excluída num aparelho volta se o outro a reenviar da fila offline | Guardar os IDs excluídos | Entrega 5 |
 | Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
-| Como ligar `comanda.raniery.dev` ao Cloud Run sem custo? | Verificar antes do primeiro deploy | Entrega 1 |
 
 ## Depois da v1
 

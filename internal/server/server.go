@@ -13,6 +13,7 @@ type Options struct {
 	Secure     bool // the browser reaches the app over HTTPS
 	LocalLogin bool // see config.Config
 	Google     *GoogleLogin
+	Proxy      *Proxy // nil when people reach the service directly
 	Site       fs.FS
 }
 
@@ -20,13 +21,13 @@ type server struct {
 	db            *store.Store
 	secure        bool
 	google, local bool // which logins are on
+	logins        loginLimit
 }
 
 func New(db *store.Store, opts Options) http.Handler {
 	s := &server{db: db, secure: opts.Secure, google: opts.Google != nil, local: opts.LocalLogin}
 	mux := http.NewServeMux()
 	// Cloud Run reserves some paths that end in z, so /healthz is avoided.
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /ready", s.ready)
 
 	mux.HandleFunc("GET /api/auth/methods", s.methods)
@@ -51,7 +52,13 @@ func New(db *store.Store, opts Options) http.Handler {
 		mux.HandleFunc("POST /api/auth/local", s.localLogin)
 		h = localOnly(h)
 	}
-	return logged(headers(recovered(limited(h))))
+	if opts.Proxy != nil {
+		h = onlyThrough(*opts.Proxy, h)
+	}
+	outer := http.NewServeMux() // the platform checks the health without going through the proxy
+	outer.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	outer.Handle("/", h)
+	return logged(headers(recovered(limited(outer))))
 }
 
 func (s *server) ready(w http.ResponseWriter, r *http.Request) {

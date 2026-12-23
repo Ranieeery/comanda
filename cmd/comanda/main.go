@@ -74,6 +74,9 @@ func serve(ctx context.Context) error {
 	} else if !cfg.LocalLogin {
 		slog.Warn("no login is on: nobody can sign in")
 	}
+	if cfg.ProxySecret != "" {
+		options.Proxy = &server.Proxy{Secret: cfg.ProxySecret, PublicURL: cfg.PublicURL}
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           server.New(db, options),

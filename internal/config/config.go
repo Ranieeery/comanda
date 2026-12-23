@@ -20,6 +20,8 @@ type Config struct {
 	// Google login is off when the three are empty.
 	GoogleClientID, GoogleClientSecret string
 	AllowedEmails                      []string // in lower case
+
+	ProxySecret string // when set, only the proxy that knows it gets in
 }
 
 // Load reads the environment and reports every invalid setting at once.
@@ -32,6 +34,11 @@ func Load() (Config, error) {
 
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
+
+		ProxySecret: os.Getenv("PROXY_SECRET"),
+	}
+	if c.ProxySecret != "" && len(c.ProxySecret) < 32 {
+		l.fail("PROXY_SECRET must have at least 32 characters")
 	}
 	for email := range strings.SplitSeq(strings.ToLower(os.Getenv("ALLOWED_EMAILS")), ",") {
 		if email = strings.TrimSpace(email); email == "" {

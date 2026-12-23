@@ -94,3 +94,9 @@ fora dele, sem código gerado no serviço.
 **Descartado:** biblioteca de componentes, de rotas e de formulários.
 **Por quê:** são três telas. O TanStack Query relê os dados quando o app volta ao primeiro plano,
 o que mantém celular e computador iguais.
+
+### D19. Um Worker do Cloudflare na frente do Cloud Run
+**Descartado:** domínio próprio do Cloud Run, que não existe em São Paulo e ainda é prévia, e o
+balanceador do Google, que é cobrado à parte.
+**Por quê:** o plano gratuito cobre 100 mil requisições por dia. O serviço só aceita quem traz o
+segredo do Worker, então ninguém o alcança por fora. Em troca, o Cloudflare vê o tráfego.

@@ -61,8 +61,8 @@ func (s *server) googleRoutes(mux *http.ServeMux, config GoogleLogin) {
 			Scopes:      []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 	}
-	mux.HandleFunc("GET "+googlePath, g.start)
-	mux.HandleFunc("GET "+googlePath+"/callback", g.callback)
+	mux.HandleFunc("GET "+googlePath, s.limitLogin(g.start))
+	mux.HandleFunc("GET "+googlePath+"/callback", s.limitLogin(g.callback))
 }
 
 // start sends the browser to Google. The cookie ties the answer to this browser, so nobody can
