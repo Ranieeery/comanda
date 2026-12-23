@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/Ranieeery/comanda/internal/date"
+	"github.com/Ranieeery/comanda/internal/statement"
 	"github.com/Ranieeery/comanda/internal/store"
 )
 
@@ -32,6 +34,7 @@ func (s *server) ledgerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/categories/{id}", s.signedIn(s.renameCategory))
 	mux.HandleFunc("DELETE /api/categories/{id}", s.signedIn(s.remove(s.db.DeleteCategory)))
 
+	mux.HandleFunc("GET /api/suggestion", s.signedIn(s.suggestion))
 	mux.HandleFunc("GET /api/transactions", s.signedIn(s.listTransactions))
 	mux.HandleFunc("POST /api/transactions", s.signedIn(s.createTransaction))
 	mux.HandleFunc("PUT /api/transactions/{id}", s.signedIn(s.updateTransaction))
@@ -49,7 +52,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request, session s
 		return
 	}
 	bad := invalid{}
-	if in.Kind != store.Checking && in.Kind != store.CreditCard {
+	if in.Kind != statement.Checking && in.Kind != statement.CreditCard {
 		bad["kind"] = "must be checking or credit_card"
 	}
 	bad.text("name", &in.Name, maxName)
@@ -88,12 +91,12 @@ func (s *server) renameCategory(w http.ResponseWriter, r *http.Request, session 
 
 func (s *server) listTransactions(w http.ResponseWriter, r *http.Request, session store.Session) {
 	bad := invalid{}
-	day := func(name string) store.Date {
-		date, err := store.ParseDate(r.URL.Query().Get(name))
+	day := func(name string) date.Date {
+		day, err := date.Parse(r.URL.Query().Get(name))
 		if err != nil {
 			bad[name] = "must be a date such as 2026-12-31"
 		}
-		return date
+		return day
 	}
 	from, to := day("from"), day("to")
 	if days := from.DaysUntil(to); len(bad) == 0 && (days < 0 || days > maxPeriodDays) {
@@ -107,18 +110,19 @@ func (s *server) listTransactions(w http.ResponseWriter, r *http.Request, sessio
 }
 
 func (s *server) createTransaction(w http.ResponseWriter, r *http.Request, session store.Session) {
-	var in store.Transaction
+	var in struct {
+		ID uuid.UUID `json:"id"`
+		store.TransactionInput
+	}
 	if !read(w, r, &in) {
 		return
 	}
 	bad := checkTransaction(&in.TransactionInput)
-	if in.ID == (uuid.UUID{}) {
-		bad["id"] = "is required"
-	}
+	bad.required("id", in.ID)
 	if bad.answered(w) {
 		return
 	}
-	stored, created, err := s.db.CreateTransaction(r.Context(), session.UserID, in)
+	stored, created, err := s.db.CreateTransaction(r.Context(), session.UserID, in.ID, in.TransactionInput)
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
@@ -141,17 +145,35 @@ func (s *server) updateTransaction(w http.ResponseWriter, r *http.Request, sessi
 
 func checkTransaction(in *store.TransactionInput) invalid {
 	bad := invalid{}
-	if in.AccountID == (uuid.UUID{}) {
-		bad["account_id"] = "is required"
+	bad.required("account_id", in.AccountID)
+	bad.entry(in.Date, in.AmountCents, &in.Description)
+	if in.AmountCents != 0 {
+		bad.kind(&in.Kind, in.AmountCents)
 	}
-	if y := in.Date.Year(); y < 2000 || y > 2099 {
-		bad["date"] = "must be from 2000 to 2099"
-	}
-	if in.AmountCents == 0 || in.AmountCents > maxAmountCents || in.AmountCents < -maxAmountCents {
-		bad["amount_cents"] = "must not be zero nor exceed 100000000000"
-	}
-	bad.text("description", &in.Description, maxDescription)
 	return bad
+}
+
+// kind checks that the kind agrees with the sign. Without it, the sign decides.
+func (bad invalid) kind(kind *string, cents int64) {
+	switch *kind {
+	case "":
+		if *kind = statement.Income; cents < 0 {
+			*kind = statement.Expense
+		}
+	case statement.Transfer:
+	case statement.Expense, statement.Income, statement.Refund:
+		if (*kind == statement.Expense) != (cents < 0) {
+			bad["kind"] = "does not agree with the sign of amount_cents"
+		}
+	default:
+		bad["kind"] = "must be expense, income, refund or transfer"
+	}
+}
+
+// suggestion is the category to offer while a description is typed.
+func (s *server) suggestion(w http.ResponseWriter, r *http.Request, session store.Session) {
+	category, err := s.db.LastCategory(r.Context(), session.UserID, r.URL.Query().Get("description"))
+	s.answer(w, r, http.StatusOK, map[string]*uuid.UUID{"category_id": category}, err)
 }
 
 func (s *server) remove(from func(ctx context.Context, userID, id uuid.UUID) error) sessionHandler {
@@ -175,7 +197,8 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 		write(w, status, "application/json", body)
 	case errors.Is(err, store.ErrNotFound):
 		problem(w, http.StatusNotFound, "not found")
-	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse):
+	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse),
+		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest):
 		problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrUnknownAccount):
 		invalid{"account_id": "does not exist"}.answered(w)

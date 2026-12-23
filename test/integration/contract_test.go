@@ -28,6 +28,10 @@ var loadContract = sync.OnceValues(func() (c contract, err error) {
 	return c, err
 })
 
+func init() {
+	openapi3filter.RegisterBodyDecoder("application/x-ofx", openapi3filter.PlainBodyDecoder)
+}
+
 // followsContract compares what the service did with api/openapi.yaml. The app trusts the types
 // generated from that file, so a difference is a bug even when the test expected the answer.
 func followsContract(t *testing.T, r *http.Request, sent []byte, res *http.Response) {

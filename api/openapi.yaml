@@ -254,6 +254,137 @@ paths:
         "204": { description: Deleted }
         default: { $ref: "#/components/responses/Problem" }
 
+  /api/suggestion:
+    get:
+      operationId: suggestCategory
+      summary: The category last given to a purchase in the same store.
+      parameters:
+        - { name: description, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: null when the store is new
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category_id]
+                additionalProperties: false
+                properties:
+                  category_id: { type: [string, "null"], format: uuid }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/plans:
+    get:
+      operationId: listPlans
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: The purchases with an instalment on this day or later, the first to end first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Plan" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createPlan
+      summary: Record a purchase in instalments, with the future ones. Safe to repeat with the same ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPlan" }
+      responses:
+        "200": { $ref: "#/components/responses/ID" }
+        "201": { $ref: "#/components/responses/ID" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/plans/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      operationId: deletePlan
+      summary: Delete the purchase and all of its instalments.
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/plans/{id}/expected:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      operationId: endPlan
+      summary: Remove the instalments still expected after a day, for a purchase paid in advance or refunded.
+      parameters:
+        - { name: after, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "204": { description: Removed }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/imports/review:
+    post:
+      operationId: reviewImport
+      summary: Read a statement and say what importing it would do. Records nothing.
+      parameters:
+        - name: account_id
+          in: query
+          description: Needed only when there is more than one account of the kind of the statement.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/x-ofx:
+            schema: { type: string }
+      responses:
+        "200":
+          description: What to show for the user to confirm
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/imports:
+    get:
+      operationId: listImports
+      responses:
+        "200":
+          description: The last 50 imports, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Import" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createImport
+      summary: Record a reviewed statement, all of it or nothing. Safe to repeat with the same ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewImport" }
+      responses:
+        "200": { $ref: "#/components/responses/ID" }
+        "201": { $ref: "#/components/responses/ID" }
+        "409":
+          description: Something changed since the review, which has to be done again
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/imports/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      operationId: undoImport
+      summary: Put everything back as it was before the import.
+      responses:
+        "204": { description: Undone }
+        "409":
+          description: There is a later import of this account, to undo first
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+
 components:
   securitySchemes:
     session:
@@ -275,6 +406,16 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    ID:
+      description: Recorded, now (201) or by an earlier request with the same ID (200)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            additionalProperties: false
+            properties:
+              id: { type: string, format: uuid }
     NameTaken:
       description: Another one already has this name, ignoring upper and lower case
       content:
@@ -349,6 +490,20 @@ components:
       description: Negative when money goes out, positive when it comes in. Never zero.
       examples: [-4590]
 
+    Kind:
+      type: string
+      enum: [expense, income, refund, transfer]
+      description: |
+        A refund gives back money of a purchase, so it reduces the spending. A transfer is between
+        accounts of the user, such as paying the card, and counts as neither.
+    Installment:
+      type: object
+      required: [number, count]
+      additionalProperties: false
+      properties:
+        number: { type: integer, minimum: 1, maximum: 99 }
+        count: { type: integer, minimum: 2, maximum: 99 }
+
     TransactionInput:
       type: object
       required: [account_id, date, amount_cents, description]
@@ -364,6 +519,9 @@ components:
           format: date
           description: When the purchase was made, from 2000 to 2099.
         amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        kind:
+          $ref: "#/components/schemas/Kind"
+          description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
 
     NewTransaction:
@@ -379,11 +537,14 @@ components:
         category_id: { type: [string, "null"], format: uuid }
         date: { type: string, format: date }
         amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        kind:
+          $ref: "#/components/schemas/Kind"
+          description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
 
     Transaction:
       type: object
-      required: [id, account_id, category_id, date, amount_cents, description]
+      required: [id, account_id, category_id, date, amount_cents, kind, description, installment, expected]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
@@ -391,4 +552,149 @@ components:
         category_id: { type: [string, "null"], format: uuid }
         date: { type: string, format: date }
         amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        kind: { $ref: "#/components/schemas/Kind" }
         description: { type: string }
+        installment:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [plan_id, number, count]
+              additionalProperties: false
+              properties:
+                plan_id: { type: string, format: uuid }
+                number: { type: integer }
+                count: { type: integer }
+        expected:
+          type: boolean
+          description: A future instalment that no statement confirmed yet.
+
+    NewPlan:
+      type: object
+      required: [id, account_id, date, total_cents, description, count]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        category_id: { type: [string, "null"], format: uuid }
+        date: { type: string, format: date, description: When the current instalment falls. }
+        total_cents: { type: integer, format: int64, minimum: -100000000000, maximum: -2, description: The whole purchase. }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        count: { type: integer, minimum: 2, maximum: 99 }
+        current: { type: integer, minimum: 1, maximum: 99, default: 1, description: Greater than 1 for a purchase already going on. }
+    Plan:
+      type: object
+      required: [id, account_id, description, count, installments]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        description: { type: string }
+        count: { type: integer }
+        installments:
+          type: array
+          description: The recorded and the expected ones, in order. Older ones may be missing.
+          items:
+            type: object
+            required: [transaction_id, number, date, amount_cents, expected]
+            additionalProperties: false
+            properties:
+              transaction_id: { type: string, format: uuid }
+              number: { type: integer }
+              date: { type: string, format: date }
+              amount_cents: { type: integer, format: int64 }
+              expected: { type: boolean }
+
+    Review:
+      type: object
+      required: [account_kind, account_id, from, to, known, items]
+      additionalProperties: false
+      properties:
+        account_kind: { $ref: "#/components/schemas/AccountKind" }
+        account_id:
+          type: [string, "null"]
+          format: uuid
+          description: null, with no items, when the user has to choose or create the account.
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        known: { type: integer, description: Entries left out because they were imported before. }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReviewItem" }
+    ReviewItem:
+      type: object
+      required: [key, date, amount_cents, kind, description, category_id, installment, match]
+      additionalProperties: false
+      properties:
+        key: { type: string }
+        date: { type: string, format: date }
+        amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        kind: { $ref: "#/components/schemas/Kind" }
+        description: { type: string }
+        category_id: { type: [string, "null"], format: uuid }
+        installment:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Installment"
+        match:
+          oneOf:
+            - type: "null"
+            - type: object
+              description: Something recorded before that seems to be the same.
+              required: [transaction_id, date, amount_cents, description, kind, category_id, expected, sure]
+              additionalProperties: false
+              properties:
+                transaction_id: { type: string, format: uuid }
+                date: { type: string, format: date }
+                amount_cents: { $ref: "#/components/schemas/AmountCents" }
+                description: { type: string }
+                kind: { $ref: "#/components/schemas/Kind" }
+                category_id: { type: [string, "null"], format: uuid }
+                expected: { type: boolean }
+                sure: { type: boolean, description: "When false, ask the user." }
+    NewImport:
+      type: object
+      required: [id, account_id, from, to, items]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            type: object
+            required: [key, action, date, amount_cents, kind, description]
+            additionalProperties: false
+            properties:
+              key: { type: string, pattern: "^[0-9a-f]{64}$" }
+              action:
+                type: string
+                enum: [create, link, ignore]
+                description: What was ignored stays out of the next files too.
+              transaction_id: { type: [string, "null"], format: uuid, description: The one to link. }
+              category_id: { type: [string, "null"], format: uuid }
+              date: { type: string, format: date }
+              amount_cents: { $ref: "#/components/schemas/AmountCents" }
+              kind: { $ref: "#/components/schemas/Kind" }
+              description: { type: string, minLength: 1, maxLength: 200 }
+              installment:
+                oneOf:
+                  - type: "null"
+                  - $ref: "#/components/schemas/Installment"
+    Import:
+      type: object
+      required: [id, account_id, from, to, created_at, created, linked, ignored, latest]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        created_at: { type: string, format: date-time }
+        created: { type: integer }
+        linked: { type: integer }
+        ignored: { type: integer }
+        latest: { type: boolean, description: The only one of its account that can be undone. }

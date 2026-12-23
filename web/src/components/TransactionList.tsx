@@ -20,12 +20,15 @@ export function TransactionList({ transactions, now, edit }: Props) {
             <button className="row" onClick={() => edit(t)}>
               <span>
                 <b>{t.description}</b>
-                <small>{categories.get(t.category_id ?? '') ?? 'Sem categoria'}</small>
+                <small>
+                  {t.kind === 'transfer' ? 'Entre contas' : (categories.get(t.category_id ?? '') ?? 'Sem categoria')}
+                  {t.installment && `, parcela ${t.installment.number} de ${t.installment.count}`}
+                </small>
               </span>
-              <span className={t.amount_cents > 0 ? 'in' : undefined}>
+              <span className={t.amount_cents > 0 && t.kind !== 'transfer' ? 'in' : undefined}>
                 {t.amount_cents > 0 && '+'}
                 {money(Math.abs(t.amount_cents))}
-                <small>{accounts.get(t.account_id)}</small>
+                <small>{t.expected ? 'Prevista' : accounts.get(t.account_id)}</small>
               </span>
             </button>
           </li>

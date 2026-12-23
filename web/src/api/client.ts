@@ -4,7 +4,15 @@ import type { components, paths } from './schema'
 
 export type Account = components['schemas']['Account']
 export type Category = components['schemas']['Category']
+export type Import = components['schemas']['Import']
+export type Kind = components['schemas']['Kind']
+export type NewImport = components['schemas']['NewImport']
+export type NewPlan = components['schemas']['NewPlan']
+export type NewTransaction = components['schemas']['NewTransaction']
+export type Plan = components['schemas']['Plan']
 export type Problem = components['schemas']['Problem']
+export type Review = components['schemas']['Review']
+export type ReviewItem = components['schemas']['ReviewItem']
 export type Transaction = components['schemas']['Transaction']
 export type User = components['schemas']['User']
 

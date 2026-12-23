@@ -1,0 +1,307 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Ranieeery/comanda/internal/date"
+	"github.com/Ranieeery/comanda/internal/statement"
+)
+
+const (
+	ActionCreate = "create"
+	ActionLink   = "link"   // confirms something recorded before
+	ActionIgnore = "ignore" // stays out, now and in the next files
+)
+
+type Import struct {
+	ID        uuid.UUID `json:"id"`
+	AccountID uuid.UUID `json:"account_id"`
+	From      date.Date `json:"from"`
+	To        date.Date `json:"to"`
+	CreatedAt time.Time `json:"created_at"`
+	Created   int       `json:"created"`
+	Linked    int       `json:"linked"`
+	Ignored   int       `json:"ignored"`
+	Latest    bool      `json:"latest"` // of its account, the only one that can be undone
+}
+
+type ImportInput struct {
+	ID        uuid.UUID    `json:"id"`
+	AccountID uuid.UUID    `json:"account_id"`
+	From      date.Date    `json:"from"`
+	To        date.Date    `json:"to"`
+	Items     []ImportItem `json:"items"`
+}
+
+type ImportItem struct {
+	Key           string                 `json:"key"`
+	Action        string                 `json:"action"`
+	TransactionID *uuid.UUID             `json:"transaction_id"` // the one to link
+	CategoryID    *uuid.UUID             `json:"category_id"`
+	Date          date.Date              `json:"date"`
+	AmountCents   int64                  `json:"amount_cents"`
+	Kind          string                 `json:"kind"`
+	Description   string                 `json:"description"`
+	Installment   *statement.Installment `json:"installment"`
+}
+
+// Background is what the review of a statement needs to know.
+type Background struct {
+	Known      map[string]bool // keys of entries that were already imported
+	Recorded   []statement.Recorded
+	Categories map[string]uuid.UUID // last one of each store
+}
+
+func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, file statement.Statement) (Background, error) {
+	b := Background{Known: map[string]bool{}, Categories: map[string]uuid.UUID{}}
+	keys, stores := make([]string, len(file.Items)), make([]string, len(file.Items))
+	from, to := file.From, file.To
+	for i, item := range file.Items {
+		keys[i], stores[i] = item.Key, item.Store
+		if item.Date.DaysUntil(from) > 0 {
+			from = item.Date
+		}
+		if to.DaysUntil(item.Date) > 0 {
+			to = item.Date
+		}
+	}
+	err := s.as(ctx, userID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT key FROM import_entries WHERE user_id = $1 AND account_id = $2 AND key = ANY($3)`, userID, accountID, keys)
+		if err != nil {
+			return err
+		}
+		known, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, key := range known {
+			b.Known[key] = true
+		}
+
+		rows, err = tx.Query(ctx, `
+			SELECT t.id, t.date, t.amount_cents, t.description, t.store, t.kind, t.category_id, t.expected, t.installment, p.count
+			FROM transactions t LEFT JOIN plans p ON p.user_id = t.user_id AND p.id = t.plan_id
+			WHERE t.user_id = $1 AND t.account_id = $2 AND (t.plan_id IS NOT NULL OR t.date BETWEEN $3 AND $4)
+				AND NOT EXISTS (SELECT FROM import_entries e WHERE e.user_id = t.user_id AND e.transaction_id = t.id)
+			ORDER BY t.date, t.id`, userID, accountID, from.AddDays(-7), to.AddDays(7))
+		if err != nil {
+			return err
+		}
+		b.Recorded, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r statement.Recorded, err error) {
+			var number, count *int
+			err = row.Scan(&r.ID, &r.Date, &r.AmountCents, &r.Description, &r.Store, &r.Kind, &r.CategoryID, &r.Expected, &number, &count)
+			if number != nil {
+				r.Installment = &statement.Installment{Number: *number, Count: *count}
+			}
+			return r, err
+		})
+		return err
+	})
+	if err != nil {
+		return b, err
+	}
+	categories, err := s.lastCategories(ctx, userID, stores)
+	for _, c := range categories {
+		b.Categories[c.Store] = c.CategoryID
+	}
+	return b, err
+}
+
+// Import records a reviewed statement, all of it or nothing. Sending it again does nothing.
+func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (created bool, err error) {
+	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		if err := lockAccount(ctx, tx, userID, in.AccountID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO imports (user_id, id, account_id, date_from, date_to) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (user_id, id) DO NOTHING`, userID, in.ID, in.AccountID, in.From, in.To)
+		if err != nil {
+			return err
+		}
+		if created = tag.RowsAffected() == 1; !created {
+			return nil
+		}
+		simple := &pgx.Batch{} // most of a statement goes in one trip to the database
+		for _, item := range in.Items {
+			if item.Action == ActionLink || (item.Action == ActionCreate && item.Installment != nil) {
+				if err := importItem(ctx, tx, userID, in, item); err != nil {
+					return err
+				}
+				continue
+			}
+			var id *uuid.UUID
+			if item.Action == ActionCreate {
+				id = new(uuid.NewV7())
+				simple.Queue(insertItem, userID, in.AccountID, item.CategoryID, item.Date, item.AmountCents, item.Kind,
+					item.Description, statement.Store(item.Description), nil, nil, id)
+			}
+			simple.Queue(insertEntry, userID, in.AccountID, item.Key, in.ID, item.Action, id, nil)
+		}
+		return tx.SendBatch(ctx, simple).Close()
+	})
+	return created, known(err)
+}
+
+func lockAccount(ctx context.Context, tx pgx.Tx, userID, accountID uuid.UUID) error {
+	var found bool
+	err := tx.QueryRow(ctx, `SELECT true FROM accounts WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, accountID).Scan(&found)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrUnknownAccount
+	}
+	return err
+}
+
+// importItem records what depends on something recorded before: a link or an instalment.
+func importItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem) error {
+	id := item.TransactionID
+	var before []byte
+	var err error
+	if item.Action == ActionLink {
+		before, err = linkItem(ctx, tx, userID, in, item)
+	} else {
+		id = new(uuid.NewV7())
+		var plan uuid.UUID
+		if plan, err = planFor(ctx, tx, userID, in, item); err == nil {
+			_, err = tx.Exec(ctx, insertItem, userID, in.AccountID, item.CategoryID, item.Date, item.AmountCents, item.Kind,
+				item.Description, statement.Store(item.Description), plan, item.Installment.Number, id)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, insertEntry, userID, in.AccountID, item.Key, in.ID, item.Action, id, before)
+	return err
+}
+
+const insertItem = `
+	INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, kind, description, store, plan_id, installment, id)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`
+
+const insertEntry = `
+	INSERT INTO import_entries (user_id, account_id, key, import_id, action, transaction_id, before)
+	VALUES ($1, $2, $3, $4, $5, $6, $7)`
+
+// planFor finds the purchase that still misses this instalment, or starts a new one with the
+// instalments to come. Two equal purchases are two plans, also when made at different times.
+func planFor(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, `
+		SELECT p.id FROM plans p
+		WHERE p.user_id = $1 AND p.account_id = $2 AND p.store = $3 AND p.count = $4
+			AND NOT EXISTS (SELECT FROM transactions t WHERE t.user_id = $1 AND t.plan_id = p.id AND t.installment = $5)
+			AND EXISTS (SELECT FROM transactions t WHERE t.user_id = $1 AND t.plan_id = p.id AND abs(t.amount_cents - $6) <= $4
+				AND abs((t.date + make_interval(months => $5 - t.installment))::date - $7::date) <= 45)
+		ORDER BY p.created_at, p.id LIMIT 1`,
+		userID, in.AccountID, statement.Store(item.Description), item.Installment.Count, item.Installment.Number, item.AmountCents, item.Date).Scan(&id)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return id, err
+	}
+	return startPlan(ctx, tx, userID, in, item)
+}
+
+func startPlan(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem) (id uuid.UUID, err error) {
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO plans (user_id, account_id, import_id, description, store, count) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		userID, in.AccountID, in.ID, item.Description, statement.Store(item.Description), item.Installment.Count).Scan(&id); err != nil {
+		return id, err
+	}
+	return id, installments{
+		account: in.AccountID, category: item.CategoryID, description: item.Description,
+		first: item.Installment.Number + 1, last: item.Installment.Count, date: item.Date.AddMonths(1), cents: item.AmountCents,
+	}.insert(ctx, tx, userID, id)
+}
+
+// linkItem takes the date and the amount from the bank, and keeps what the user wrote.
+func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem) (before []byte, err error) {
+	var hasPlan bool
+	err = tx.QueryRow(ctx, `
+		SELECT jsonb_build_object('date', date, 'amount_cents', amount_cents, 'kind', kind, 'store', store, 'category_id', category_id,
+			'plan_id', plan_id, 'installment', installment, 'expected', expected), plan_id IS NOT NULL
+		FROM transactions WHERE user_id = $1 AND id = $2 AND account_id = $3 AND (amount_cents < 0) = ($4::bigint < 0) FOR UPDATE`,
+		userID, item.TransactionID, in.AccountID, item.AmountCents).Scan(&before, &hasPlan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrStaleReview
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, expected = false, updated_at = now()
+		WHERE user_id = $1 AND id = $2`,
+		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind); err != nil {
+		return nil, err
+	}
+	if item.Installment == nil || hasPlan {
+		return before, nil
+	}
+	// It was written down as a single purchase, and the bank says that it has instalments.
+	plan, err := startPlan(ctx, tx, userID, in, item)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE transactions SET plan_id = $3, installment = $4 WHERE user_id = $1 AND id = $2`,
+		userID, item.TransactionID, plan, item.Installment.Number)
+	return before, err
+}
+
+func (s *Store) Imports(ctx context.Context, userID uuid.UUID) ([]Import, error) {
+	return list[Import](ctx, s, userID, `
+		SELECT i.id, i.account_id, i.date_from, i.date_to, i.created_at,
+			count(*) FILTER (WHERE e.action = 'create'), count(*) FILTER (WHERE e.action = 'link'), count(*) FILTER (WHERE e.action = 'ignore'),
+			NOT EXISTS (SELECT FROM imports later WHERE later.user_id = i.user_id AND later.account_id = i.account_id
+				AND (later.created_at, later.id) > (i.created_at, i.id))
+		FROM imports i LEFT JOIN import_entries e ON e.user_id = i.user_id AND e.import_id = i.id
+		WHERE i.user_id = $1 GROUP BY i.user_id, i.id ORDER BY i.created_at DESC, i.id LIMIT 50`)
+}
+
+// UndoImport puts everything back as it was before the import. Later imports may have confirmed
+// instalments that this one created, so they have to be undone first.
+func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
+	return s.as(ctx, userID, func(tx pgx.Tx) error {
+		var account uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT account_id FROM imports WHERE user_id = $1 AND id = $2`, userID, id).Scan(&account)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := lockAccount(ctx, tx, userID, account); err != nil {
+			return err
+		}
+		var later bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT FROM imports later JOIN imports i ON i.user_id = later.user_id AND i.account_id = later.account_id
+				WHERE i.user_id = $1 AND i.id = $2 AND (later.created_at, later.id) > (i.created_at, i.id))`, userID, id).Scan(&later); err != nil {
+			return err
+		}
+		if later {
+			return ErrNotLatest
+		}
+		for _, sql := range []string{`
+			UPDATE transactions t SET
+				date = (e.before->>'date')::date, amount_cents = (e.before->>'amount_cents')::bigint, store = e.before->>'store', kind = e.before->>'kind',
+				category_id = (SELECT c.id FROM categories c WHERE c.user_id = $1 AND c.id = (e.before->>'category_id')::uuid),
+				plan_id = (e.before->>'plan_id')::uuid, installment = (e.before->>'installment')::smallint,
+				expected = (e.before->>'expected')::boolean, updated_at = now()
+			FROM import_entries e
+			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = t.id`, `
+			DELETE FROM transactions t USING import_entries e
+			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'create' AND e.transaction_id = t.id`,
+			`DELETE FROM plans WHERE user_id = $1 AND import_id = $2`,
+			`DELETE FROM imports WHERE user_id = $1 AND id = $2`,
+		} {
+			if _, err := tx.Exec(ctx, sql, userID, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

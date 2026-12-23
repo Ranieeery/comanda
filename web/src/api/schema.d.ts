@@ -207,6 +207,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The category last given to a purchase in the same store. */
+        get: operations["suggestCategory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPlans"];
+        put?: never;
+        /** Record a purchase in instalments, with the future ones. Safe to repeat with the same ID. */
+        post: operations["createPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete the purchase and all of its instalments. */
+        delete: operations["deletePlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plans/{id}/expected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove the instalments still expected after a day, for a purchase paid in advance or refunded. */
+        delete: operations["endPlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read a statement and say what importing it would do. Records nothing. */
+        post: operations["reviewImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listImports"];
+        put?: never;
+        /** Record a reviewed statement, all of it or nothing. Safe to repeat with the same ID. */
+        post: operations["createImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Put everything back as it was before the import. */
+        delete: operations["undoImport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -253,6 +378,16 @@ export interface components {
          * @example -4590
          */
         AmountCents: number;
+        /**
+         * @description A refund gives back money of a purchase, so it reduces the spending. A transfer is between
+         *     accounts of the user, such as paying the card, and counts as neither.
+         * @enum {string}
+         */
+        Kind: "expense" | "income" | "refund" | "transfer";
+        Installment: {
+            number: number;
+            count: number;
+        };
         TransactionInput: {
             /** Format: uuid */
             account_id: string;
@@ -267,6 +402,8 @@ export interface components {
              */
             date: string;
             amount_cents: components["schemas"]["AmountCents"];
+            /** @description Without it, the sign of the amount decides between expense and income. */
+            kind?: components["schemas"]["Kind"];
             description: string;
         };
         NewTransaction: {
@@ -282,6 +419,8 @@ export interface components {
             /** Format: date */
             date: string;
             amount_cents: components["schemas"]["AmountCents"];
+            /** @description Without it, the sign of the amount decides between expense and income. */
+            kind?: components["schemas"]["Kind"];
             description: string;
         };
         Transaction: {
@@ -294,7 +433,148 @@ export interface components {
             /** Format: date */
             date: string;
             amount_cents: components["schemas"]["AmountCents"];
+            kind: components["schemas"]["Kind"];
             description: string;
+            installment: null | {
+                /** Format: uuid */
+                plan_id: string;
+                number: number;
+                count: number;
+            };
+            /** @description A future instalment that no statement confirmed yet. */
+            expected: boolean;
+        };
+        NewPlan: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            /**
+             * Format: date
+             * @description When the current instalment falls.
+             */
+            date: string;
+            /**
+             * Format: int64
+             * @description The whole purchase.
+             */
+            total_cents: number;
+            description: string;
+            count: number;
+            /**
+             * @description Greater than 1 for a purchase already going on.
+             * @default 1
+             */
+            current: number;
+        };
+        Plan: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            description: string;
+            count: number;
+            /** @description The recorded and the expected ones, in order. Older ones may be missing. */
+            installments: {
+                /** Format: uuid */
+                transaction_id: string;
+                number: number;
+                /** Format: date */
+                date: string;
+                /** Format: int64 */
+                amount_cents: number;
+                expected: boolean;
+            }[];
+        };
+        Review: {
+            account_kind: components["schemas"]["AccountKind"];
+            /**
+             * Format: uuid
+             * @description null, with no items, when the user has to choose or create the account.
+             */
+            account_id: string | null;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @description Entries left out because they were imported before. */
+            known: number;
+            items: components["schemas"]["ReviewItem"][];
+        };
+        ReviewItem: {
+            key: string;
+            /** Format: date */
+            date: string;
+            amount_cents: components["schemas"]["AmountCents"];
+            kind: components["schemas"]["Kind"];
+            description: string;
+            /** Format: uuid */
+            category_id: string | null;
+            installment: null | components["schemas"]["Installment"];
+            match: null | {
+                /** Format: uuid */
+                transaction_id: string;
+                /** Format: date */
+                date: string;
+                amount_cents: components["schemas"]["AmountCents"];
+                description: string;
+                kind: components["schemas"]["Kind"];
+                /** Format: uuid */
+                category_id: string | null;
+                expected: boolean;
+                /** @description When false, ask the user. */
+                sure: boolean;
+            };
+        };
+        NewImport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: {
+                key: string;
+                /**
+                 * @description What was ignored stays out of the next files too.
+                 * @enum {string}
+                 */
+                action: "create" | "link" | "ignore";
+                /**
+                 * Format: uuid
+                 * @description The one to link.
+                 */
+                transaction_id?: string | null;
+                /** Format: uuid */
+                category_id?: string | null;
+                /** Format: date */
+                date: string;
+                amount_cents: components["schemas"]["AmountCents"];
+                kind: components["schemas"]["Kind"];
+                description: string;
+                installment?: null | components["schemas"]["Installment"];
+            }[];
+        };
+        Import: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            created_at: string;
+            created: number;
+            linked: number;
+            ignored: number;
+            /** @description The only one of its account that can be undone. */
+            latest: boolean;
         };
     };
     responses: {
@@ -305,6 +585,18 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Recorded, now (201) or by an earlier request with the same ID (200) */
+        ID: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                };
             };
         };
         /** @description Another one already has this name, ignoring upper and lower case */
@@ -754,6 +1046,223 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    suggestCategory: {
+        parameters: {
+            query: {
+                description: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description null when the store is new */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        category_id: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPlans: {
+        parameters: {
+            query: {
+                from: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purchases with an instalment on this day or later, the first to end first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPlan"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ID"];
+            201: components["responses"]["ID"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    endPlan: {
+        parameters: {
+            query: {
+                after: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reviewImport: {
+        parameters: {
+            query?: {
+                /** @description Needed only when there is more than one account of the kind of the statement. */
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-ofx": string;
+            };
+        };
+        responses: {
+            /** @description What to show for the user to confirm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last 50 imports, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewImport"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ID"];
+            201: components["responses"]["ID"];
+            /** @description Something changed since the review, which has to be done again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is a later import of this account, to undo first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             default: components["responses"]["Problem"];
         };

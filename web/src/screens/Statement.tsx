@@ -12,9 +12,10 @@ export function Statement({ month, setMonth, now, edit }: MonthScreen) {
     <>
       <header className="top">
         <h1>Extrato</h1>
-        <MonthPicker month={month} setMonth={setMonth} now={now} />
+        <a className="link" href="#importar">Importar</a>
       </header>
       <div className="page">
+        <MonthPicker month={month} setMonth={setMonth} now={now} />
         {transactions.data?.length ? (
           <TransactionList transactions={transactions.data} now={now} edit={edit} />
         ) : transactions.data && accounts.data ? (

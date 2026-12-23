@@ -214,6 +214,130 @@ test('accounts and categories', async ({ page }) => {
   await expect(page.locator('.items')).toContainText('Sem categoria')
 })
 
+test('instalments written by hand', async ({ page }) => {
+  await signIn(page)
+  await add(page).click()
+  await page.getByLabel('Valor em reais').pressSequentially('10000')
+  await page.getByLabel('Onde foi').fill('Tênis')
+  await page.getByLabel('Parcelas').selectOption('3 vezes')
+  await expect(page.getByText('Cada parcela fica em R$ 33,33')).toBeVisible()
+
+  // The first answer is lost, and the person changes their mind before trying again.
+  await page.route('**/api/plans', async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await send(page, 'Lançar')
+  await expect(page.getByRole('alert')).toContainText('Sem conexão')
+  await page.unroute('**/api/plans')
+
+  // Back to a single payment, but removing the recorded purchase does not get through.
+  await page.route('**/api/plans/*', (route) => route.abort())
+  await page.getByLabel('Parcelas').selectOption('À vista')
+  await send(page, 'Lançar')
+  await expect(page.getByRole('alert')).toContainText('Sem conexão')
+  await page.unroute('**/api/plans/*')
+  await page.getByLabel('Parcelas').selectOption('4 vezes')
+  await send(page, 'Lançar')
+  await expect(dialog(page)).toBeHidden()
+
+  await open(page, 'Parcelas')
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.getByRole('button', { name: /Tênis Parcela 1 de 4/ }).click()
+  await dialog(page).getByRole('button', { name: 'Encerrar as 3 parcelas futuras' }).click()
+  await expect(page.getByRole('button', { name: /Tênis Parcela 1 de 4/ })).toBeVisible()
+  await page.getByRole('button', { name: /Tênis/ }).click()
+  await send(page, 'Excluir a compra inteira')
+  await send(page, 'Excluir mesmo assim')
+  await expect(page.getByText('Nenhuma compra parcelada em aberto.')).toBeVisible()
+})
+
+test('remembers the category of a store', async ({ page }) => {
+  await signIn(page)
+  await record(page, '100', 'Livraria Azul', 'Lazer')
+  await add(page).click()
+  await page.getByLabel('Onde foi').fill('LIVRARIA AZUL')
+  await page.getByLabel('Valor em reais').focus()
+  await expect(page.getByRole('combobox', { name: /^Categoria/ }).locator('option:checked')).toHaveText('Lazer')
+})
+
+const file = (name: string) => `../internal/statement/testdata/${name}.ofx`
+const choose = (page: Page, name: string) => page.getByLabel('Escolher arquivo OFX').setInputFiles(file(name))
+const entry = (page: Page, name: string) => page.locator('.review').filter({ hasText: name })
+
+test('imports the card, reconciles, and does not import twice', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z') // the statement is from this month
+  await signIn(page)
+  const [card] = await (await page.request.get('/api/accounts')).json()
+  for (const [cents, description, date] of [[-3000, 'Café e prosa', '2026-12-15'], [-8990, 'Bolo', '2026-12-19']]) {
+    await page.request.post('/api/transactions', {
+      data: { id: crypto.randomUUID(), account_id: card.id, date, amount_cents: cents, description },
+    })
+  }
+  await open(page, 'Extrato')
+  await page.getByRole('link', { name: 'Importar' }).click()
+  await page.getByLabel('Escolher arquivo OFX').setInputFiles({ name: 'x.ofx', mimeType: '', buffer: Buffer.from('nada') })
+  await expect(page.getByRole('alert')).toContainText('Não reconheci este arquivo')
+
+  await choose(page, 'card')
+  await expect(page.getByRole('heading', { name: 'É a mesma compra?' })).toBeVisible()
+  await expect(entry(page, 'Você lançou Café e prosa')).toHaveCount(1)
+  await expect(page.getByText('1 já estava lançado')).toBeVisible()
+  await expect(entry(page, 'Loja Exemplo').filter({ hasText: 'Cria também as 2 parcelas' })).toBeVisible()
+  await entry(page, 'Software').getByRole('combobox').selectOption('Assinaturas')
+  await entry(page, 'IOF').getByRole('button', { name: /Deixar de fora/ }).click()
+
+  // The answer is lost, and trying again does not import twice.
+  await page.route('**/api/imports', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await page.getByRole('button', { name: 'Importar 9 lançamentos' }).click()
+  await expect(page.getByRole('alert')).toContainText('nada foi gravado pela metade')
+  await page.unroute('**/api/imports')
+  await page.getByRole('button', { name: 'Importar 9 lançamentos' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Extrato' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Café e prosa .* R\$ 35,00/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Café & Prosa/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Bolo/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Software .*Assinaturas/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /IOF/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 11 de 12.*Prevista/ })).toBeVisible()
+
+  await open(page, 'Parcelas')
+  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 11 de 12, acaba em janeiro de 2027/ })).toBeVisible()
+  await page.goto('/#importar')
+  await choose(page, 'card')
+  await expect(page.getByText('Os 10 lançamentos deste arquivo já foram importados.')).toBeVisible()
+})
+
+test('imports an account that does not exist yet, and undoes it', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  await page.goto('/#importar')
+  await choose(page, 'checking')
+  await page.getByRole('button', { name: 'Adicionar conta' }).click()
+  await expect(page.getByLabel('Nome')).toHaveValue('Conta Nubank')
+  await send(page, 'Adicionar conta')
+  await expect(entry(page, 'Pagamento de fatura').locator('option:checked')).toHaveText('Entre minhas contas (não é gasto)')
+  await entry(page, 'Pix para Ana').getByRole('combobox').selectOption('Entre minhas contas (não é gasto)')
+  await page.getByRole('button', { name: 'Importar 9 lançamentos' }).click()
+  await expect(page.getByRole('button', { name: /Pix para Ana Exemplo de Souza Entre contas/ })).toBeVisible()
+  await open(page, 'Início')
+  await expect(page.locator('.slip')).toContainText('Entraram')
+
+  await page.goto('/#importar')
+  const latest = page.locator('.review').filter({ hasText: 'Conta Nubank' })
+  await latest.getByRole('button', { name: 'Desfazer' }).click()
+  await latest.getByRole('button', { name: 'Desfazer importação' }).click()
+  await expect(latest).toHaveCount(0)
+  await open(page, 'Extrato')
+  await expect(page.getByRole('button', { name: /Pix para Ana/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Eletro Exemplo/ })).toBeVisible()
+})
+
 test('without the service, says so and recovers', async ({ page }) => {
   await signIn(page)
   await page.route('**/api/**', (route) => route.abort())
@@ -226,10 +350,14 @@ test('without the service, says so and recovers', async ({ page }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`every screen is accessible and fits, ${colorScheme}`, async ({ page }, info) => {
+    test.slow() // many screens and sizes
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     const check = async (name: string) => {
       for (const width of [1360, 390, 320]) {
         await page.setViewportSize({ width, height: 844 })
+        const wide = await page.evaluate(() =>
+          [...document.querySelectorAll('main *, dialog *')].filter((e) => !e.closest('.sr') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'SELECT'))).map((e) => `${e.className || e.tagName}: ${e.textContent?.slice(0, 40)}`))
+        expect(wide, `${name} at ${width}`).toEqual([])
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} at ${width}`).toBeLessThanOrEqual(0)
         await page.screenshot({ path: info.outputPath(`${name}-${width}.png`) })
       }
@@ -240,13 +368,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
     await check('sign-in')
     await signIn(page)
-    for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Ajustes', 'settings']] as const) {
+    for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Parcelas', 'plans'], ['Ajustes', 'settings']] as const) {
       await open(page, name)
       await expect(page.locator('.row').first()).toBeVisible()
       await check(title)
     }
     await add(page).click()
+    await page.getByLabel('Parcelas').selectOption('3 vezes')
     await check('form')
+    await page.keyboard.press('Escape')
+    await open(page, 'Parcelas')
+    await page.locator('.row').first().click()
+    await check('plan')
+    await page.keyboard.press('Escape')
+    await page.goto('/#importar')
+    await expect(page.getByRole('heading', { name: 'Importações' })).toBeVisible()
+    await check('import')
+    // The account exists by now, and its import was undone.
+    await choose(page, 'checking')
+    await expect(page.getByRole('heading', { name: 'Novos' })).toBeVisible()
+    await check('review')
   })
 }
 

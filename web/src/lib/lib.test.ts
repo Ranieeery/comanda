@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Transaction } from '../api/client'
-import { dayTitle, monthBounds, monthName, shiftMonth, today } from './dates'
+import { dayTitle, monthBounds, monthName, shiftMonth, shortMonth, today } from './dates'
 import { amount, money, typedCents } from './money'
 import { summarize } from './summary'
 
@@ -37,16 +37,23 @@ describe('dates', () => {
     expect(dayTitle('2026-12-19', '2026-12-22')).toBe('Sábado, 19 de dezembro')
     expect(monthName('2026-12', '2026-12-22')).toBe('dezembro')
     expect(monthName('2025-12', '2026-12-22')).toBe('dezembro de 2025')
+    expect(shortMonth('2027-02')).toBe('fev')
   })
 })
 
 describe('summary', () => {
-  const spend = (cents: number, category: string | null = null): Transaction => ({
+  const spend = (cents: number, category: string | null = null, kind?: Transaction['kind']): Transaction => ({
     id: '', account_id: '', category_id: category, date: '2026-12-01', amount_cents: cents, description: '',
+    kind: kind ?? (cents < 0 ? 'expense' : 'income'), installment: null, expected: false,
   })
   it('separates what came in from what went out, by category', () => {
     const got = summarize([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [{ id: 'a', name: 'Mercado' }])
     expect(got).toEqual({ spent: 460, received: 500_000, slices: [{ name: 'Sem categoria', cents: 310 }, { name: 'Mercado', cents: 150 }] })
+  })
+  it('subtracts refunds and leaves transfers out', () => {
+    const got = summarize([spend(-1000, 'a'), spend(300, 'a', 'refund'), spend(-5000, null, 'transfer'), spend(5000, null, 'transfer'), spend(200, 'b', 'refund')],
+      [{ id: 'a', name: 'Mercado' }, { id: 'b', name: 'Lazer' }])
+    expect(got).toEqual({ spent: 500, received: 0, slices: [{ name: 'Mercado', cents: 700 }] })
   })
   it('groups the smallest ones, and the parts always add up to the total', () => {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']

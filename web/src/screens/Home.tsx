@@ -1,9 +1,10 @@
 import type { Transaction } from '../api/client'
-import { useAccounts, useCategories, useTransactions } from '../api/queries'
+import { useAccounts, useCategories, usePlans, useTransactions } from '../api/queries'
 import { Failed } from '../components/Failed'
 import { MonthPicker } from '../components/MonthPicker'
+import { PlanColumns } from '../components/PlanColumns'
 import { TransactionList } from '../components/TransactionList'
-import { monthName } from '../lib/dates'
+import { monthName, monthOf } from '../lib/dates'
 import { amount, money } from '../lib/money'
 import { summarize } from '../lib/summary'
 
@@ -19,9 +20,11 @@ export function Home({ month, setMonth, now, edit }: MonthScreen) {
   const transactions = useTransactions(month)
   const categories = useCategories()
   const accounts = useAccounts()
+  const plans = usePlans(monthOf(now))
   const failed = [transactions, categories, accounts].filter((q) => q.isError && !q.data)
   const { spent, received, slices } = summarize(transactions.data ?? [], categories.data ?? [])
-  const latest = transactions.data?.slice(0, 6) ?? []
+  const total = slices.reduce((sum, s) => sum + s.cents, 0) // more than spent, if a refund has no category
+  const latest = transactions.data?.filter((t) => t.date <= now).slice(0, 6) ?? []
   const ready = transactions.data && categories.data && accounts.data
 
   return (
@@ -38,7 +41,7 @@ export function Home({ month, setMonth, now, edit }: MonthScreen) {
             <section className="slip">
               <h2>Gastos de {monthName(month, now)}</h2>
               <p className="big">
-                <small>R$</small>
+                <small>{spent < 0 && '−'}R$</small>
                 {amount(spent)}
               </p>
               <p>{received ? `Entraram ${money(received)}` : 'Nenhuma entrada lançada'}</p>
@@ -48,7 +51,7 @@ export function Home({ month, setMonth, now, edit }: MonthScreen) {
                     <li key={s.name}>
                       <span>{s.name}</span>
                       <span className="bar">
-                        <i style={{ width: `${(s.cents / spent) * 100}%` }} />
+                        <i style={{ width: `${(s.cents / total) * 100}%` }} />
                       </span>
                       <b>{money(s.cents)}</b>
                     </li>
@@ -57,6 +60,16 @@ export function Home({ month, setMonth, now, edit }: MonthScreen) {
               )}
             </section>
           </div>
+          <div className="more">
+          {plans.data && plans.data.length > 0 && (
+            <section className="block">
+              <div className="head">
+                <h2>Parcelas por mês, em reais</h2>
+                <a className="link" href="#parcelas">Ver compras</a>
+              </div>
+              <PlanColumns plans={plans.data} month={monthOf(now)} />
+            </section>
+          )}
           <section className="block">
             <div className="head">
               <h2>Últimos lançamentos</h2>
@@ -68,6 +81,7 @@ export function Home({ month, setMonth, now, edit }: MonthScreen) {
               <Nothing hasAccount={accounts.data.length > 0} month={monthName(month, now)} add={() => edit('new')} />
             )}
           </section>
+          </div>
         </div>
       )}
     </>

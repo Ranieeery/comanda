@@ -9,6 +9,8 @@ import { Toast, type ToastMessage } from './components/Toast'
 import { TransactionDialog } from './components/TransactionDialog'
 import { monthOf, today } from './lib/dates'
 import { Home } from './screens/Home'
+import { ImportScreen } from './screens/ImportScreen'
+import { Plans } from './screens/Plans'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 import { Statement } from './screens/Statement'
@@ -20,7 +22,7 @@ export function App() {
   return me.data ? <SignedIn user={me.data} /> : <SignIn />
 }
 
-const titles: Record<Screen, string> = { inicio: 'Início', extrato: 'Extrato', ajustes: 'Ajustes' }
+const titles: Record<Screen, string> = { inicio: 'Início', extrato: 'Extrato', parcelas: 'Parcelas', importar: 'Importar', ajustes: 'Ajustes' }
 
 function SignedIn({ user }: { user: User }) {
   const screen = useScreen()
@@ -43,6 +45,8 @@ function SignedIn({ user }: { user: User }) {
       <main tabIndex={-1}>
         {screen === 'inicio' && <Home {...shared} />}
         {screen === 'extrato' && <Statement {...shared} />}
+        {screen === 'parcelas' && <Plans now={now} notify={setToast} />}
+        {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
         {screen === 'ajustes' && <Settings user={user} notify={setToast} />}
       </main>
       {editing &&

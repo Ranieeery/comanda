@@ -3,12 +3,13 @@ package store
 import (
 	"context"
 	"errors"
-	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Ranieeery/comanda/internal/date"
+	"github.com/Ranieeery/comanda/internal/statement"
 )
 
 var (
@@ -17,11 +18,8 @@ var (
 	ErrAccountInUse    = errors.New("the account has transactions")
 	ErrUnknownAccount  = errors.New("unknown account")
 	ErrUnknownCategory = errors.New("unknown category")
-)
-
-const (
-	Checking   = "checking"
-	CreditCard = "credit_card"
+	ErrStaleReview     = errors.New("something changed since the review of this file")
+	ErrNotLatest       = errors.New("undo the later imports of this account first")
 )
 
 type Account struct {
@@ -38,39 +36,23 @@ type Category struct {
 type Transaction struct {
 	ID uuid.UUID `json:"id"`
 	TransactionInput
+	Installment *Installment `json:"installment"`
+	Expected    bool         `json:"expected"` // a future instalment that no statement confirmed
 }
 
 type TransactionInput struct {
 	AccountID   uuid.UUID  `json:"account_id"`
 	CategoryID  *uuid.UUID `json:"category_id"`
-	Date        Date       `json:"date"`
+	Date        date.Date  `json:"date"`
 	AmountCents int64      `json:"amount_cents"` // negative when money goes out
+	Kind        string     `json:"kind"`         // see package statement
 	Description string     `json:"description"`
 }
 
-// Date is a calendar day. A time zone would move some purchases to the day before.
-type Date struct{ day time.Time }
-
-func ParseDate(s string) (Date, error) {
-	day, err := time.Parse(time.DateOnly, s)
-	return Date{day}, err
-}
-
-func (d Date) String() string               { return d.day.Format(time.DateOnly) }
-func (d Date) Year() int                    { return d.day.Year() }
-func (d Date) DaysUntil(end Date) int       { return int(end.day.Sub(d.day) / (24 * time.Hour)) }
-func (d Date) MarshalText() ([]byte, error) { return []byte(d.String()), nil }
-
-func (d *Date) UnmarshalText(text []byte) (err error) {
-	*d, err = ParseDate(string(text))
-	return err
-}
-
-func (d Date) DateValue() (pgtype.Date, error) { return pgtype.Date{Time: d.day, Valid: true}, nil }
-
-func (d *Date) ScanDate(v pgtype.Date) error {
-	d.day = v.Time
-	return nil
+type Installment struct {
+	PlanID uuid.UUID `json:"plan_id"`
+	Number int       `json:"number"`
+	Count  int       `json:"count"`
 }
 
 func (s *Store) Accounts(ctx context.Context, userID uuid.UUID) ([]Account, error) {
@@ -116,41 +98,108 @@ func (s *Store) DeleteCategory(ctx context.Context, userID, id uuid.UUID) error 
 	return s.delete(ctx, userID, `DELETE FROM categories WHERE user_id = $1 AND id = $2`, id)
 }
 
-const transactionColumns = `id, account_id, category_id, date, amount_cents, description`
+const selectTransactions = `
+	SELECT t.id, t.account_id, t.category_id, t.date, t.amount_cents, t.kind, t.description, t.expected, t.plan_id, t.installment, p.count
+	FROM transactions t LEFT JOIN plans p ON p.user_id = t.user_id AND p.id = t.plan_id
+	WHERE t.user_id = $1 `
+
+func scanTransaction(row pgx.CollectableRow) (t Transaction, err error) {
+	var plan *uuid.UUID
+	var number, count *int
+	err = row.Scan(&t.ID, &t.AccountID, &t.CategoryID, &t.Date, &t.AmountCents, &t.Kind, &t.Description, &t.Expected, &plan, &number, &count)
+	if plan != nil {
+		t.Installment = &Installment{PlanID: *plan, Number: *number, Count: *count}
+	}
+	return t, err
+}
 
 // Transactions returns those from one day to another, both included.
-func (s *Store) Transactions(ctx context.Context, userID uuid.UUID, from, to Date) ([]Transaction, error) {
-	return list[Transaction](ctx, s, userID, `
-		SELECT `+transactionColumns+` FROM transactions
-		WHERE user_id = $1 AND date BETWEEN $2 AND $3
-		ORDER BY date DESC, created_at DESC, id`, from, to)
+func (s *Store) Transactions(ctx context.Context, userID uuid.UUID, from, to date.Date) (all []Transaction, err error) {
+	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, selectTransactions+`AND t.date BETWEEN $2 AND $3
+			ORDER BY t.date DESC, t.created_at DESC, t.id`, userID, from, to)
+		if err != nil {
+			return err
+		}
+		all, err = pgx.CollectRows(rows, scanTransaction)
+		return err
+	})
+	return all, err
+}
+
+func transaction(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (Transaction, error) {
+	rows, err := tx.Query(ctx, selectTransactions+`AND t.id = $2`, userID, id)
+	if err != nil {
+		return Transaction{}, err
+	}
+	t, err := pgx.CollectExactlyOneRow(rows, scanTransaction)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, ErrNotFound
+	}
+	return t, err
 }
 
 // CreateTransaction does nothing when the ID already exists, and returns the stored transaction.
 // The app repeats a request whose answer was lost, and that must not undo a later edit.
-func (s *Store) CreateTransaction(ctx context.Context, userID uuid.UUID, t Transaction) (stored Transaction, created bool, err error) {
+func (s *Store) CreateTransaction(ctx context.Context, userID, id uuid.UUID, t TransactionInput) (stored Transaction, created bool, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
-		stored, err = query[Transaction](ctx, tx, `
-			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, description)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (user_id, id) DO NOTHING
-			RETURNING `+transactionColumns,
-			userID, t.ID, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Description)
-		if created = err == nil; !errors.Is(err, ErrNotFound) {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, kind, description, store)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, id) DO NOTHING`,
+			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description))
+		if err != nil {
 			return err
 		}
-		stored, err = query[Transaction](ctx, tx, `
-			SELECT `+transactionColumns+` FROM transactions WHERE user_id = $1 AND id = $2`, userID, t.ID)
+		created = tag.RowsAffected() == 1
+		stored, err = transaction(ctx, tx, userID, id)
 		return err
 	})
 	return stored, created, known(err)
 }
 
-func (s *Store) UpdateTransaction(ctx context.Context, userID, id uuid.UUID, t TransactionInput) (Transaction, error) {
-	return one[Transaction](ctx, s, userID, `
-		UPDATE transactions
-		SET account_id = $3, category_id = $4, date = $5, amount_cents = $6, description = $7, updated_at = now()
-		WHERE user_id = $1 AND id = $2 RETURNING `+transactionColumns,
-		id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Description)
+func (s *Store) UpdateTransaction(ctx context.Context, userID, id uuid.UUID, t TransactionInput) (stored Transaction, err error) {
+	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			UPDATE transactions
+			SET account_id = $3, category_id = $4, date = $5, amount_cents = $6, kind = $7, description = $8, updated_at = now(),
+				-- The name given by the bank keeps identifying the store.
+				store = CASE WHEN description = $8 OR EXISTS (SELECT FROM import_entries e WHERE e.user_id = $1 AND e.transaction_id = $2)
+					THEN store ELSE $9 END
+			WHERE user_id = $1 AND id = $2`,
+			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description)); err != nil {
+			return err
+		}
+		if stored, err = transaction(ctx, tx, userID, id); err != nil || stored.Installment == nil {
+			return err
+		}
+		// The rest of the purchase follows the category.
+		_, err := tx.Exec(ctx, `
+			UPDATE transactions SET category_id = $3 WHERE user_id = $1 AND plan_id = $2 AND expected`,
+			userID, stored.Installment.PlanID, t.CategoryID)
+		return err
+	})
+	return stored, known(err)
+}
+
+// LastCategory is the one that the user last gave to a purchase in the same store.
+func (s *Store) LastCategory(ctx context.Context, userID uuid.UUID, description string) (*uuid.UUID, error) {
+	found, err := s.lastCategories(ctx, userID, []string{statement.Store(description)})
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return &found[0].CategoryID, nil
+}
+
+type storeCategory struct {
+	Store      string
+	CategoryID uuid.UUID
+}
+
+func (s *Store) lastCategories(ctx context.Context, userID uuid.UUID, stores []string) ([]storeCategory, error) {
+	return list[storeCategory](ctx, s, userID, `
+		SELECT DISTINCT ON (store) store, category_id FROM transactions
+		WHERE user_id = $1 AND store = ANY($2) AND store <> '' AND category_id IS NOT NULL
+		ORDER BY store, updated_at DESC, id`, stores)
 }
 
 func (s *Store) DeleteTransaction(ctx context.Context, userID, id uuid.UUID) error {
@@ -211,10 +260,12 @@ func known(err error) error {
 	switch pgErr.ConstraintName {
 	case "accounts_user_id_lower_idx", "categories_user_id_lower_idx":
 		return ErrNameTaken
-	case "transactions_user_id_account_id_fkey":
+	case "transactions_user_id_account_id_fkey", "plans_user_id_account_id_fkey", "imports_user_id_account_id_fkey":
 		return ErrUnknownAccount
 	case "transactions_user_id_category_id_fkey":
 		return ErrUnknownCategory
+	case "import_entries_pkey", "import_entries_user_id_transaction_id_idx":
+		return ErrStaleReview
 	}
 	return err
 }

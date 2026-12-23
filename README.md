@@ -9,8 +9,8 @@ installment plan ends, and keeps a tab (a *comanda*) for every person who bought
 on your card.
 
 **Status:** early development. You can record what comes in and goes out, by
-account and category, with screens for phone and computer. The features below
-come next. See the [roadmap](docs/ROADMAP.md).
+account and category, with screens for phone and computer, import Nubank
+statements and follow instalments. The other features below come next. See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 

@@ -68,25 +68,32 @@ Observado em arquivos reais de dezembro de 2026:
 | O `FITID` se repete: IOF, estorno e crédito podem usar o da compra | O `FITID` sozinho não serve como chave única |
 | As parcelas trazem `Parcela 2/12` no texto | A primeira importação já cria as parcelas futuras |
 | Parcelas de ciclos anteriores vêm com a data de abertura do ciclo | A data não serve para conciliar parcelas |
-| O pagamento da fatura aparece na conta e no cartão | Os dois lados viram uma transferência só |
+| O pagamento da fatura aparece na conta e no cartão | Cada lado é marcado como transferência, e nenhum conta como gasto |
 | O Pix traz nome, CPF parcial ou CNPJ, banco, agência e conta | O texto é limpo antes de gravar, e só o nome fica |
+| A razão social de um MEI costuma terminar com o CPF inteiro | Números longos saem de qualquer lugar do texto |
 | O arquivo do cartão declara `USASCII`/`1252`, mas o conteúdo é UTF-8 | A codificação declarada não é confiável |
 | O CSV da conta tem os mesmos identificadores do OFX | O CSV não acrescenta nada para o Nubank |
 
 ### Deduplicação
 
-A chave é `FITID` + valor + texto já limpo, por conta. Calcular a chave depois da limpeza evita
-guardar dados de terceiros por engano.
+A chave é um hash de `FITID` + valor + texto original, por conta. O hash não guarda dados de
+terceiros, e usar o texto original permite melhorar a limpeza sem perder a deduplicação. A chave
+fica guardada mesmo que o lançamento seja deixado de fora ou excluído, para ele não voltar.
 
 ### Conciliação com o lançamento manual
 
 | Situação | O que o app faz |
 | --- | --- |
-| Mesmo valor e data próxima | Vincula e mantém a categoria e a comanda |
-| Parecido, mas divergente | Pergunta se é a mesma compra. O padrão é sim, com o valor importado |
+| Mesmo valor e até 3 dias de diferença | Vincula e mantém a descrição, a categoria e a comanda |
+| Mesma loja com valor até 20% diferente, ou mesmo valor em até 7 dias | Pergunta se é a mesma compra. O padrão é sim, com o valor importado |
 | "São duas compras" | Mantém as duas |
-| Parcela prevista | Concilia por loja, valor e número da parcela |
+| Parcela prevista | Concilia por loja, valor e número da parcela, com até 45 dias de diferença |
 | Sem par | Entra como lançamento novo |
+
+As parcelas futuras são lançamentos comuns, marcados como previstos desde o início. A importação
+confirma uma por vez. Desfazer uma importação apaga o que ela criou e devolve o que foi lançado à
+mão ao que era. Só a mais recente de cada conta pode ser desfeita, porque uma posterior pode ter
+confirmado parcelas criadas por ela.
 
 O app nunca soma dois lançamentos sozinho. Nada é gravado antes da revisão.
 
@@ -134,8 +141,7 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 - Os testes usam só dados fictícios. O `.gitignore` recusa extratos, e o CI procura segredos.
 
 **Borda**
-- Limite de requisições no login e na importação, limite de tamanho do arquivo e Content
-  Security Policy.
+- Limite de requisições no login, limite de tamanho do arquivo e Content Security Policy.
 
 ## Hospedagem e custo
 

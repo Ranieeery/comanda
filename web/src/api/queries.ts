@@ -1,7 +1,7 @@
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { monthBounds } from '../lib/dates'
-import { type Account, api, ApiError, send, type Transaction, type User } from './client'
+import { type Account, api, ApiError, type NewImport, type NewPlan, type NewTransaction, send, type User } from './client'
 
 /** Goes back to the sign-in screen, without the data of who was there. */
 function forgetUser() {
@@ -63,11 +63,41 @@ export const useMethods = () => useQuery({ queryKey: ['methods'], queryFn: () =>
 export const useSignIn = () => useChange(['me'], () => send(api.POST('/api/auth/local')))
 export const useSignOut = () => useMutation({ mutationFn: () => send(api.POST('/api/auth/logout')), onSuccess: forgetUser })
 
-export const useCreateTransaction = () => useChange(['transactions'], (body: Transaction) => send(api.POST('/api/transactions', { body })))
+/** Purchases in instalments that still have one from this month on. */
+export const usePlans = (month: string) =>
+  useQuery({ queryKey: ['plans', month], queryFn: () => send(api.GET('/api/plans', { params: { query: { from: monthBounds(month).from } } })) })
+export const useImports = () => useQuery({ queryKey: ['imports'], queryFn: () => send(api.GET('/api/imports')) })
+
+const money = ['transactions', 'plans']
+export const useCreateTransaction = () => useChange(money, (body: NewTransaction) => send(api.POST('/api/transactions', { body })))
 export const useUpdateTransaction = () =>
-  useChange(['transactions'], ({ id, ...body }: Transaction) => send(api.PUT('/api/transactions/{id}', { params: { path: { id } }, body })))
-export const useDeleteTransaction = () =>
-  useChange(['transactions'], (id: string) => send(api.DELETE('/api/transactions/{id}', { params: { path: { id } } })))
+  useChange(money, ({ id, ...body }: NewTransaction) => send(api.PUT('/api/transactions/{id}', { params: { path: { id } }, body })))
+export const useDeleteTransaction = () => useChange(money, (id: string) => send(api.DELETE('/api/transactions/{id}', { params: { path: { id } } })))
+
+export const useCreatePlan = () => useChange(money, (body: NewPlan) => send(api.POST('/api/plans', { body })))
+export const useDeletePlan = () => useChange(money, (id: string) => send(api.DELETE('/api/plans/{id}', { params: { path: { id } } })))
+export const useEndPlan = () =>
+  useChange(money, ({ id, after }: { id: string; after: string }) =>
+    send(api.DELETE('/api/plans/{id}/expected', { params: { path: { id }, query: { after } } })))
+
+/** The category last given to the same store. A failure only means no suggestion. */
+export const suggestCategory = (description: string) =>
+  send(api.GET('/api/suggestion', { params: { query: { description } } })).then((found) => found.category_id, () => null)
+
+export const useReviewImport = () =>
+  useMutation({
+    mutationFn: ({ file, account }: { file: File; account?: string }) =>
+      send(
+        api.POST('/api/imports/review', {
+          params: { query: { account_id: account } },
+          headers: { 'Content-Type': 'application/x-ofx' },
+          body: file as unknown as string, // sent as it is, because the file may not be UTF-8
+          bodySerializer: (body) => body as unknown as BodyInit,
+        }),
+      ),
+  })
+export const useImport = () => useChange([...money, 'imports'], (body: NewImport) => send(api.POST('/api/imports', { body })))
+export const useUndoImport = () => useChange([...money, 'imports'], (id: string) => send(api.DELETE('/api/imports/{id}', { params: { path: { id } } })))
 
 export const useCreateAccount = () => useChange(['accounts'], (body: Omit<Account, 'id'>) => send(api.POST('/api/accounts', { body })))
 export const useRenameAccount = () =>

@@ -5,6 +5,7 @@ name: comanda
 services:
   postgres:
     image: postgres:18-alpine
+    restart: on-failure # comes back with the app when Docker restarts
     environment:
       POSTGRES_DB: comanda
       POSTGRES_USER: comanda_owner

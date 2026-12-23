@@ -40,15 +40,22 @@ func read(w http.ResponseWriter, r *http.Request, into any) bool {
 			err = errors.New("more than one JSON value")
 		}
 	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		problem(w, http.StatusRequestEntityTooLarge, "the request is too large")
+	if tooLarge(w, err) {
 		return false
 	}
 	if err != nil { // its text could repeat what the user typed, so it is not sent nor logged
 		problem(w, http.StatusBadRequest, "the body is not valid JSON for this operation")
 		return false
 	}
+	return true
+}
+
+func tooLarge(w http.ResponseWriter, err error) bool {
+	var limit *http.MaxBytesError
+	if !errors.As(err, &limit) {
+		return false
+	}
+	problem(w, http.StatusRequestEntityTooLarge, "the request is too large")
 	return true
 }
 

@@ -1,10 +1,10 @@
 import { Icon } from './icons'
 
-export type Screen = 'inicio' | 'extrato' | 'ajustes'
+export type Screen = 'inicio' | 'extrato' | 'parcelas' | 'ajustes' | 'importar'
 
 export function Nav({ screen, add }: { screen: Screen; add: () => void }) {
-  const link = (to: Screen, icon: 'home' | 'list' | 'settings', label: string) => (
-    <a href={`#${to}`} aria-current={screen === to ? 'page' : undefined}>
+  const link = (to: Screen, icon: 'home' | 'list' | 'bars' | 'settings', label: string) => (
+    <a href={`#${to}`} aria-current={screen === to || (screen === 'importar' && to === 'extrato') ? 'page' : undefined}>
       <Icon name={icon} />
       {label}
     </a>
@@ -18,6 +18,7 @@ export function Nav({ screen, add }: { screen: Screen; add: () => void }) {
         <Icon name="add" />
         Lançar
       </button>
+      {link('parcelas', 'bars', 'Parcelas')}
       {link('ajustes', 'settings', 'Ajustes')}
     </nav>
   )

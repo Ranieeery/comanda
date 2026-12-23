@@ -11,6 +11,11 @@ const weekday = text({ weekday: 'long' })
 const dayAndMonth = text({ day: 'numeric', month: 'long' })
 const monthOnly = text({ month: 'long' })
 
+const short = text({ month: 'short' })
+
+/** "dez" */
+export const shortMonth = (month: string) => short(`${month}-01`).replace('.', '')
+
 export const today = (timeZone: string, now = new Date()) => {
   const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
   const part = (type: string) => parts.find((p) => p.type === type)!.value

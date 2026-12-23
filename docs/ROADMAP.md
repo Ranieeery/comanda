@@ -26,18 +26,19 @@ bater com a fatura do Nubank, centavo por centavo.
 dados de outro nem com o filtro do código removido, e um backup foi restaurado.
 
 ### 2. Importação e parcelas
-- [ ] OFX do Nubank, do cartão e da conta
-- [ ] Limpeza de dados de terceiros e deduplicação
-- [ ] Revisão, conciliação e opção de desfazer
-- [ ] Parcelas, com término, estorno e antecipação
-- [ ] Transferências e pagamento de fatura
-- [ ] Categoria lembrada por loja
+- [x] OFX do Nubank, do cartão e da conta
+- [x] Limpeza de dados de terceiros e deduplicação
+- [x] Revisão, conciliação e opção de desfazer
+- [x] Parcelas, com término, estorno e antecipação
+- [x] Transferências e pagamento de fatura
+- [x] Categoria lembrada por loja
 
 **Pronta quando** importar o mesmo arquivo duas vezes não muda nada, e a primeira importação
 mostra as parcelas futuras e quando cada uma acaba.
 
 ### 3. Posso gastar
 - [ ] Ciclo e fechamento editável
+- [ ] Conferir no banco que o tipo do lançamento combina com o sinal (ver migração 0004)
 - [ ] Renda, valor a guardar e gastos fixos
 - [ ] "Posso gastar" e "limite livre" na tela inicial
 - [ ] Fixo, parcelado e ocasional

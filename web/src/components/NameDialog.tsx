@@ -10,6 +10,7 @@ import type { ToastMessage } from './Toast'
 type Props = {
   kind: 'account' | 'category'
   item?: { id: string; name: string }
+  preset?: { kind: Account['kind']; name: string } // of a new account
   close: () => void
   saved?: () => void
   notify: (message: ToastMessage) => void
@@ -23,9 +24,9 @@ const words = {
 }
 
 /** Adds, renames or deletes an account or a category. */
-export function NameDialog({ kind, item, close, saved, notify }: Props) {
-  const [name, setName] = useState(item?.name ?? '')
-  const [accountKind, setAccountKind] = useState<Account['kind']>('credit_card')
+export function NameDialog({ kind, item, preset, close, saved, notify }: Props) {
+  const [name, setName] = useState(item?.name ?? preset?.name ?? '')
+  const [accountKind, setAccountKind] = useState<Account['kind']>(preset?.kind ?? 'credit_card')
   const [missing, setMissing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const createAccount = useCreateAccount()
@@ -82,7 +83,7 @@ export function NameDialog({ kind, item, close, saved, notify }: Props) {
   const problem = explain()
   return (
     <Dialog title={item ? text.edit : text.add} busy={busy} close={close} submit={submit}>
-      {kind === 'account' && !item && (
+      {kind === 'account' && !item && !preset && (
         <fieldset className="chips">
           <legend className="sr">Tipo de conta</legend>
           {(['credit_card', 'checking'] as const).map((value) => (
