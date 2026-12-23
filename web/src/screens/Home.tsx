@@ -8,7 +8,6 @@ import { Failed } from '../components/Failed'
 import { NameDialog } from '../components/NameDialog'
 import { Icon } from '../components/icons'
 import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
-import { InstallNote } from '../components/InstallNote'
 import { PendingList } from '../components/PendingList'
 import { PeopleTiles } from '../components/PeopleTiles'
 import { Slip } from '../components/Slip'
@@ -119,7 +118,6 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
           </div>
         </div>
       )}
-      {!!accounts.data?.length && <InstallNote />}
       {cycle && editing === 'plan' && <BudgetDialog cycle={cycle} close={() => setEditing(null)} />}
       {editing && editing !== 'plan' && <NameDialog kind="account" item={editing} close={() => setEditing(null)} notify={notify} />}
     </>

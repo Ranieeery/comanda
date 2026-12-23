@@ -3,14 +3,27 @@ import { useSyncExternalStore } from 'react'
 /** Only the browsers based on Chromium have it. */
 type InstallEvent = Event & { prompt: () => Promise<unknown> }
 
-const key = 'comanda.install' // the person already answered, in this device
+const key = 'comanda.install' // when the person closed the invitation, or that they installed it
+const month = 30 * 24 * 60 * 60 * 1000
+const patience = 5000 // the browser may take a while to offer it
 const phone = navigator as Navigator & { standalone?: boolean } // only on iOS
 const installed = matchMedia('(display-mode: standalone)').matches || !!phone.standalone
 
 let event: InstallEvent | undefined
-let answered = localStorage.getItem(key) !== null
+let waited = false
+let answer = localStorage.getItem(key)
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
+
+function remember(what: string) {
+  answer = what
+  try {
+    localStorage.setItem(key, what)
+  } catch {
+    // without space, it asks again next time
+  }
+  changed()
+}
 
 /** The browser offers it once, maybe before the first screen, and only when it decides to. */
 export function watchInstall() {
@@ -19,18 +32,18 @@ export function watchInstall() {
     event = offer as InstallEvent
     changed()
   })
-  addEventListener('appinstalled', closeInvitation)
+  addEventListener('appinstalled', () => {
+    event = undefined
+    remember('installed')
+  })
+  setTimeout(() => {
+    waited = true
+    changed()
+  }, patience)
 }
 
-export function closeInvitation() {
-  answered = true
-  try {
-    localStorage.setItem(key, 'answered')
-  } catch {
-    // without space, it asks again next time
-  }
-  changed()
-}
+/** It comes back after a month. */
+export const closeInvitation = () => remember(String(Date.now()))
 
 export function install() {
   const offer = event
@@ -47,8 +60,11 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-/** How the app can be installed here, and whether it is still worth inviting. */
-export const useInstall = () => ({
-  way: useSyncExternalStore(subscribe, way),
-  answered: useSyncExternalStore(subscribe, () => answered),
-})
+/** Without an offer, a phone can still install it by the menu of the browser. */
+const inviting = () => {
+  if (installed || answer === 'installed' || Date.now() - Number(answer) < month) return false
+  return !!event || (matchMedia('(pointer: coarse)').matches && (way() === 'ios' || waited))
+}
+
+/** How the app can be installed here, and whether to invite. */
+export const useInstall = () => ({ way: useSyncExternalStore(subscribe, way), inviting: useSyncExternalStore(subscribe, inviting) })

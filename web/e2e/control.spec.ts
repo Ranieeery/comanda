@@ -144,6 +144,15 @@ test('the lock of the app', async ({ page, context }) => {
   }
   await again()
   const unlock = page.getByRole('button', { name: 'Desbloquear', exact: true })
+  const opens = async () => {
+    await recognized(true)
+    const inside = page.getByRole('navigation')
+    await expect(async () => { // it also tries by itself, and may be faster
+      if (await inside.isVisible()) return
+      await unlock.click({ timeout: 1000 })
+      await expect(inside).toBeVisible({ timeout: 2000 })
+    }).toPass()
+  }
   await unlock.click()
   await expect(page.getByRole('alert')).toContainText('Não consegui confirmar que é você.')
   await expect(page.getByText('R$')).toHaveCount(0)
@@ -160,8 +169,7 @@ test('the lock of the app', async ({ page, context }) => {
   await expect(page.getByText('Guardado. Vai ser enviado quando você desbloquear.')).toBeVisible()
   await expect(page.getByText('Padaria')).toHaveCount(0)
   await page.unrouteAll({ behavior: 'wait' })
-  await recognized(true)
-  await unlock.click()
+  await opens()
   await expect(page.getByRole('navigation')).toBeVisible()
   await open(page, 'Extrato')
   await expect(page.getByRole('button', { name: /Padaria com o app fechado/ })).toHaveCount(1)
@@ -182,8 +190,7 @@ test('the lock of the app', async ({ page, context }) => {
   await recognized(false)
   await page.keyboard.press('Shift')
   await expect(unlock).toBeVisible()
-  await recognized(true)
-  await unlock.click()
+  await opens()
   await expect(page.getByRole('navigation')).toBeVisible()
 
   // The service locked first, with the form open. The purchase is not lost, and goes after unlocking.
@@ -195,8 +202,7 @@ test('the lock of the app', async ({ page, context }) => {
   await send(page, 'Lançar')
   await expect(unlock).toBeVisible()
   await page.unrouteAll({ behavior: 'wait' })
-  await recognized(true)
-  await unlock.click()
+  await opens()
   await open(page, 'Extrato')
   await expect(page.getByRole('button', { name: /Banca/ })).toHaveCount(1)
   await expect(waiting(page)).toHaveCount(0)

@@ -627,31 +627,46 @@ test('without the service, shows the last data, or says so and recovers', async 
   await expect(page.getByText(/^Sem conexão/)).toHaveCount(0)
 })
 
-test('invites to install the app on the phone, once', async ({ page }) => {
-  // The browser of the tests never offers it by itself.
-  const offer = () =>
+test('invites to install the app', async ({ page, browser }) => {
+  // The tests offer it themselves, to know when.
+  const offer = (page: Page) =>
     page.evaluate(() => {
       const prompt = () => Promise.resolve(void (document.body.dataset.asked = 'yes'))
       dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }))
     })
-  const note = page.getByRole('region', { name: 'Instalar o app' })
+  const note = (page: Page) => page.getByRole('region', { name: 'Instalar o app' })
   await signIn(page)
   await expect(slip(page)).toBeVisible()
-  await expect(note).toHaveCount(0)
-  await offer()
-  await expect(note).toBeInViewport({ ratio: 1 })
-  await note.getByRole('button', { name: 'Agora não' }).click()
-  await expect(note).toHaveCount(0)
+  await offer(page)
+  await expect(note(page)).toBeInViewport({ ratio: 1 })
+  await open(page, 'Extrato') // it follows to the other screens
+  await note(page).getByRole('button', { name: 'Agora não' }).click()
+  await expect(note(page)).toHaveCount(0)
   await page.reload()
-  await expect(slip(page)).toBeVisible()
-  await offer()
-  await expect(note).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Extrato' })).toBeVisible()
+  await offer(page)
+  await expect(note(page)).toHaveCount(0)
+  await open(page, 'Ajustes') // it is still in the settings
+  await expect(page.getByRole('button', { name: 'Instalar', exact: true })).toBeVisible()
 
-  // It is still in the settings.
-  await open(page, 'Ajustes')
-  await page.getByRole('button', { name: 'Instalar', exact: true }).click()
+  // A month later it asks again, and uses the offer of the browser.
+  await page.evaluate(() => localStorage.setItem('comanda.install', String(Date.now() - 31 * 24 * 60 * 60 * 1000)))
+  await page.reload()
+  await offer(page)
+  await note(page).getByRole('button', { name: 'Instalar' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-asked', 'yes')
-  await expect(page.getByText('No menu do navegador')).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+
+  // A phone whose browser never offers it gets the steps.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const phone = await context.newPage()
+  await phone.addInitScript(() => addEventListener('beforeinstallprompt', (event) => event.stopImmediatePropagation(), true))
+  await signIn(phone)
+  await note(phone).getByRole('button', { name: 'Instalar' }).click({ timeout: 10_000 })
+  await expect(dialog(phone)).toContainText('Abra o menu do navegador')
+  await send(phone, 'Entendi')
+  await expect(note(phone)).toHaveCount(0)
+  await context.close()
 })
 
 test('an expired session goes back to the sign-in screen', async ({ page }) => {

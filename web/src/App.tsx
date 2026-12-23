@@ -5,6 +5,7 @@ import { ApiError, type Transaction, type User } from './api/client'
 import { cycleOf, forgetUser, isConfirmed, useAccounts, useCycle, useMe, usePush } from './api/queries'
 import { CyclePicker } from './components/CyclePicker'
 import { Failed } from './components/Failed'
+import { InstallNote } from './components/InstallNote'
 import { OfflineNote } from './components/OfflineNote'
 import { NameDialog } from './components/NameDialog'
 import { Nav, type Screen } from './components/Nav'
@@ -121,6 +122,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
           notify={setToast}
         />
       )}
+      {screen !== 'importar' && <InstallNote />}
       <Toast message={toast} close={closeToast} />
     </>
   )

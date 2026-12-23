@@ -201,7 +201,7 @@ form .top { margin: 0; }
   .toast-area { bottom: 28px; }
 }
 @media (max-width: 350px) { .two { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Instalments by month: the bars choose the invoice */
 .invoice h2 { margin: 0; font-size: 16px; font-weight: 500; }
@@ -240,12 +240,21 @@ summary { min-height: 44px; padding: 10px 0; font-weight: 500; cursor: pointer; 
 .page > .month { width: fit-content; margin: 0 0 4px -12px; }
 @media (min-width: 960px) { .actions { bottom: 0; } }
 
-/* The invitation to install, only on the phone */
-.install { position: sticky; bottom: calc(73px + env(safe-area-inset-bottom)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 24px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--well); }
+/* The invitation to install, over any screen */
+.install { position: fixed; inset: auto 12px calc(75px + env(safe-area-inset-bottom)); z-index: 2; display: flex; align-items: center; gap: 12px; max-width: 480px; margin: 0 auto; padding: 10px 4px 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 6px 24px rgb(0 0 0 / .16); animation: rise .3s cubic-bezier(.2, .8, .2, 1); }
+.install img { flex: none; border-radius: 10px; }
+.install p { flex: 1; line-height: 1.3; }
+.install b { font-weight: 600; }
 .install small { display: block; font-size: 14px; color: var(--soft); }
-.install div { display: flex; align-items: center; gap: 16px; margin-left: auto; }
-.install .btn { width: auto; min-height: 44px; padding: 0 16px; }
-@media (min-width: 960px) { .install { display: none; } }
+.install .btn { flex: none; width: auto; margin: 0; min-height: 44px; padding: 0 14px; }
+.install .icon { flex: none; margin-left: -8px; color: var(--soft); }
+main:has(~ .install) { padding-bottom: calc(210px + env(safe-area-inset-bottom)); }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+@keyframes rise { from { transform: translateY(16px); opacity: 0; } }
+@media (min-width: 960px) {
+  .install { inset: auto 28px 28px auto; width: 420px; }
+  #root:has(nav) main:has(~ .install) { padding-bottom: 130px; }
+}
 
 /* With the lock on, nothing shows in the list of open apps */
 .covered #root { opacity: 0; }
