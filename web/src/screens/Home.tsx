@@ -1,10 +1,12 @@
 import { type ReactNode, useState } from 'react'
 
 import type { Account, Card, Cycle, Transaction } from '../api/client'
-import { useAccounts, useCategories, type useCycle, usePlans, useTransactions } from '../api/queries'
+import { useAccounts, useCategories, type useCycle, usePeople, usePlans, useTransactions } from '../api/queries'
 import { BudgetDialog } from '../components/BudgetDialog'
 import { Failed } from '../components/Failed'
 import { NameDialog } from '../components/NameDialog'
+import { Icon } from '../components/icons'
+import { PeopleTiles } from '../components/PeopleTiles'
 import { PlanColumns } from '../components/PlanColumns'
 import { Slip } from '../components/Slip'
 import type { ToastMessage } from '../components/Toast'
@@ -27,6 +29,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const categories = useCategories()
   const accounts = useAccounts()
   const plans = usePlans(cycle)
+  const people = usePeople(now).data?.filter((p) => !p.closed) ?? []
   const [editing, setEditing] = useState<'plan' | Account | null>(null)
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
   const latest = transactions.data?.filter((t) => !cycle?.current || t.date <= now).slice(0, 6) ?? []
@@ -38,6 +41,9 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
       <header className="top">
         <h1 className="sr">Início</h1>
         {picker}
+        <a className="icon narrow" href="#ajustes" aria-label="Ajustes">
+          <Icon name="settings" />
+        </a>
       </header>
       {failed.length > 0 && <Failed retry={() => failed.forEach((q) => void q.refetch())} />}
       {!failed.length && !(cycle && transactions.data && categories.data && accounts.data) && <p className="empty soft" role="status">Carregando</p>}
@@ -61,6 +67,15 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cycle.current && accounts.data.length > 0 && <More cycle={cycle} now={now} />}
           </div>
           <div className="more">
+            {cycle.current && people.length > 0 && (
+              <section className="block">
+                <div className="head">
+                  <h2>Comandas</h2>
+                  <a className="link" href="#comandas">Ver todas</a>
+                </div>
+                <PeopleTiles people={people} now={now} />
+              </section>
+            )}
             {plans.data && plans.data.length > 0 && (
               <section className="block">
                 <div className="head">

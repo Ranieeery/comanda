@@ -56,7 +56,7 @@ func (r reviewed) confirm() fields {
 		if match, ok := item["match"].(map[string]any); ok {
 			chosen["action"], chosen["transaction_id"] = "link", match["transaction_id"]
 			chosen["kind"], chosen["category_id"] = match["kind"], match["category_id"]
-			chosen["fixed_id"] = match["fixed_id"]
+			chosen["fixed_id"], chosen["person_id"], chosen["shares"] = match["fixed_id"], match["person_id"], match["shares"]
 		}
 		items = append(items, chosen)
 	}
@@ -88,6 +88,7 @@ func everything(t *testing.T, db database) string {
 	must(t, connect(t, db.admin).QueryRow(t.Context(), `
 		SELECT jsonb_build_object(
 			'transactions', (SELECT jsonb_agg(to_jsonb(t) - 'updated_at' ORDER BY t.user_id, t.id) FROM transactions t),
+			'shares', (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.user_id, s.transaction_id, s.person_id) FROM shares s),
 			'plans', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.user_id, p.id) FROM plans p),
 			'imports', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.user_id, i.id) FROM imports i),
 			'entries', (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.user_id, e.key) FROM import_entries e))::text`).Scan(&all))

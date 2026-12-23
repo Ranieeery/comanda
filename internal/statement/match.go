@@ -17,6 +17,7 @@ type Recorded struct {
 	Kind        string
 	CategoryID  *uuid.UUID
 	FixedID     *uuid.UUID
+	PersonID    *uuid.UUID // who paid, in a repayment
 	Installment *Installment
 	Expected    bool // an instalment created in advance
 }

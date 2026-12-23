@@ -13,6 +13,7 @@ type Entry struct {
 	Cycle       date.Month
 	Date        date.Date
 	AmountCents int64
+	SharedCents int64 // the part of other people, always positive
 	Kind        string
 	AccountID   uuid.UUID
 	Description string
@@ -20,6 +21,17 @@ type Entry struct {
 	Expected    bool
 	FixedID     *uuid.UUID
 }
+
+// own is the part of the user.
+func (e Entry) own() int64 {
+	if e.AmountCents < 0 {
+		return e.AmountCents + e.SharedCents
+	}
+	return e.AmountCents - e.SharedCents
+}
+
+// settles tells what only moves money that already counted. On a card, it pays the invoice.
+func (e Entry) settles() bool { return e.Kind == statement.Transfer || e.Kind == statement.Repayment }
 
 // Plan is what the user wants for a cycle.
 type Plan struct {
@@ -59,7 +71,7 @@ func Sum(entries []Entry, cycle date.Month, calendar Calendar, fixed []Fixed) (T
 		byID[fixed[i].ID] = &fixed[i]
 	}
 	for _, e := range entries {
-		if e.Cycle != cycle || e.Kind == statement.Transfer {
+		if e.Cycle != cycle || e.settles() {
 			continue
 		}
 		if e.Kind == statement.Income {
@@ -68,17 +80,17 @@ func Sum(entries []Entry, cycle date.Month, calendar Calendar, fixed []Fixed) (T
 		}
 		switch f := known(byID, e.FixedID); {
 		case e.Installment:
-			t.Installments -= e.AmountCents
+			t.Installments -= e.own()
 		case f != nil:
 			if f.PaidCents == nil {
 				f.PaidCents, f.Date = new(int64(0)), e.Date
 			}
-			*f.PaidCents -= e.AmountCents
+			*f.PaidCents -= e.own()
 			if f.Date.Before(e.Date) {
 				f.Date = e.Date
 			}
 		default:
-			t.Occasional -= e.AmountCents
+			t.Occasional -= e.own()
 		}
 	}
 	fixed = slices.DeleteFunc(fixed, func(f Fixed) bool { return f.AmountCents == 0 && f.PaidCents == nil })
@@ -143,7 +155,7 @@ func (card *Card) Use(entries []Entry, calendar Calendar, today date.Date) {
 			continue
 		}
 		switch {
-		case e.Kind == statement.Transfer:
+		case e.settles():
 			if e.Cycle == open {
 				paid += max(e.AmountCents, 0)
 			}
@@ -210,7 +222,7 @@ func Outflows(entries []Entry, cards []Card, calendars map[uuid.UUID]Calendar, m
 		add(Outflow{Date: card.Due, Kind: "invoice", Name: card.Name, AmountCents: card.InvoiceCents + onCard[card.AccountID][0]})
 		next := onCard[card.AccountID][1]
 		for _, e := range entries {
-			if e.AccountID == card.AccountID && e.Cycle == open.Add(1) && e.Kind != statement.Transfer {
+			if e.AccountID == card.AccountID && e.Cycle == open.Add(1) && !e.settles() {
 				next -= e.AmountCents
 			}
 		}

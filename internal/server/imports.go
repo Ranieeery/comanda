@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"uuid"
 
+	"github.com/Ranieeery/comanda/internal/budget"
 	"github.com/Ranieeery/comanda/internal/date"
 	"github.com/Ranieeery/comanda/internal/statement"
 	"github.com/Ranieeery/comanda/internal/store"
@@ -43,7 +44,8 @@ type reviewItem struct {
 	Description string                 `json:"description"`
 	CategoryID  *uuid.UUID             `json:"category_id"`
 	Installment *statement.Installment `json:"installment"`
-	FixedID     *uuid.UUID             `json:"fixed_id"` // the fixed expense that it seems to pay
+	FixedID     *uuid.UUID             `json:"fixed_id"`  // the fixed expense that it seems to pay
+	PersonID    *uuid.UUID             `json:"person_id"` // who the user last chose for the store
 	Match       *reviewMatch           `json:"match"`
 }
 
@@ -53,11 +55,13 @@ type reviewMatch struct {
 	AmountCents   int64     `json:"amount_cents"`
 	Description   string    `json:"description"`
 	// To use when they are the same. What the user chose stays, unless the bank says it is a transfer.
-	Kind       string     `json:"kind"`
-	CategoryID *uuid.UUID `json:"category_id"`
-	FixedID    *uuid.UUID `json:"fixed_id"`
-	Expected   bool       `json:"expected"`
-	Sure       bool       `json:"sure"`
+	Kind       string         `json:"kind"`
+	CategoryID *uuid.UUID     `json:"category_id"`
+	FixedID    *uuid.UUID     `json:"fixed_id"`
+	PersonID   *uuid.UUID     `json:"person_id"`
+	Shares     []budget.Share `json:"shares"`
+	Expected   bool           `json:"expected"`
+	Sure       bool           `json:"sure"`
 }
 
 // reviewImport reads a statement and says what importing it would do. It records nothing.
@@ -127,11 +131,15 @@ func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session st
 		if fixed, ok := background.Fixed[item.Key]; ok {
 			row.FixedID = &fixed
 		}
+		if person, ok := background.People[item.Key]; ok {
+			row.PersonID = &person
+		}
 		if match, ok := matches[item.Key]; ok {
 			recorded := match.Recorded
 			row.Match = &reviewMatch{
 				TransactionID: recorded.ID, Date: recorded.Date, AmountCents: recorded.AmountCents,
 				Description: recorded.Description, Kind: recorded.Kind, CategoryID: recorded.CategoryID, FixedID: recorded.FixedID,
+				PersonID: recorded.PersonID, Shares: budget.Split(background.Shares[recorded.ID], recorded.AmountCents, item.AmountCents),
 				Expected: recorded.Expected, Sure: match.Sure,
 			}
 			if recorded.CategoryID == nil {
@@ -140,8 +148,9 @@ func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session st
 			if recorded.FixedID == nil && recorded.Installment == nil {
 				row.Match.FixedID = row.FixedID
 			}
-			if item.Kind == statement.Transfer {
-				row.Match.Kind = item.Kind
+			// On the card, a repayment is also a payment of the invoice, and the bank only sees that.
+			if item.Kind == statement.Transfer && recorded.Kind != statement.Repayment {
+				row.Match.Kind, row.Match.PersonID, row.Match.Shares = item.Kind, nil, []budget.Share{}
 			}
 		}
 		out.Items = append(out.Items, row)
@@ -174,6 +183,7 @@ func (s *server) createImport(w http.ResponseWriter, r *http.Request, session st
 		seen[item.Key] = true
 		problems.entry(item.Date, item.AmountCents, &item.Description)
 		problems.kind(&item.Kind, item.AmountCents)
+		problems.people(item.Kind, item.AmountCents, item.PersonID, item.Shares)
 		if n := item.Installment; n != nil && (n.Count < 2 || n.Count > 99 || n.Number < 1 || n.Number > n.Count || item.AmountCents > 0) {
 			problems["installment"] = "is invalid"
 		}
@@ -234,6 +244,7 @@ func (s *server) createPlan(w http.ResponseWriter, r *http.Request, session stor
 		delete(bad, "amount_cents")
 		bad["total_cents"] = what
 	}
+	bad.people(statement.Expense, in.TotalCents, nil, in.Shares)
 	if in.Count < 2 || in.Count > 99 {
 		bad["count"] = "must be from 2 to 99"
 	} else if in.Current < 1 || in.Current > in.Count {

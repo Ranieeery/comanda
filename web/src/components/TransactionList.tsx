@@ -1,9 +1,10 @@
 import { Fragment } from 'react'
 
 import type { Transaction } from '../api/client'
-import { useAccounts, useCategories } from '../api/queries'
+import { useAccounts, useCategories, usePeople } from '../api/queries'
 import { dayTitle } from '../lib/dates'
 import { money } from '../lib/money'
+import { ShareTags } from './ShareTags'
 
 type Props = { transactions: Transaction[]; now: string; edit: (transaction: Transaction) => void }
 
@@ -11,6 +12,7 @@ type Props = { transactions: Transaction[]; now: string; edit: (transaction: Tra
 export function TransactionList({ transactions, now, edit }: Props) {
   const accounts = new Map(useAccounts().data?.map((a) => [a.id, a.name]))
   const categories = new Map(useCategories().data?.map((c) => [c.id, c.name]))
+  const people = usePeople(now).data ?? []
   return (
     <ul className="rows">
       {transactions.map((t, i) => (
@@ -21,9 +23,10 @@ export function TransactionList({ transactions, now, edit }: Props) {
               <span>
                 <b>{t.description}</b>
                 <small>
-                  {t.kind === 'transfer' ? 'Entre contas' : (categories.get(t.category_id ?? '') ?? 'Sem categoria')}
+                  {t.kind === 'transfer' ? 'Entre contas' : t.kind === 'repayment' ? 'Pagamento de comanda' : (categories.get(t.category_id ?? '') ?? 'Sem categoria')}
                   {t.installment && `, parcela ${t.installment.number} de ${t.installment.count}`}
                 </small>
+                <ShareTags people={people} cents={Math.abs(t.amount_cents)} shares={t.shares} payer={t.person_id} />
               </span>
               <span className={t.amount_cents > 0 && t.kind !== 'transfer' ? 'in' : undefined}>
                 {t.amount_cents > 0 && '+'}

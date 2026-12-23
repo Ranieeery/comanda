@@ -11,10 +11,11 @@ import (
 )
 
 const (
-	Expense  = "expense"
-	Income   = "income"
-	Refund   = "refund"
-	Transfer = "transfer" // between accounts of the user, such as paying the card
+	Expense   = "expense"
+	Income    = "income"
+	Refund    = "refund"
+	Transfer  = "transfer"  // between accounts of the user, such as paying the card
+	Repayment = "repayment" // from someone who owed the user
 )
 
 const maxDescription = 200

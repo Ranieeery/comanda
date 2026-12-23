@@ -48,10 +48,10 @@ mostra as parcelas futuras e quando cada uma acaba.
 **Pronta quando** a tela inicial responde quanto ainda dá para gastar sem nenhum toque.
 
 ### 4. Comandas
-- [ ] Pessoas e comandas
-- [ ] Compra inteira ou dividida, com parcelas
-- [ ] Pagamentos, inclusive parciais
-- [ ] Aviso de atraso
+- [x] Pessoas e comandas
+- [x] Compra inteira ou dividida, com parcelas
+- [x] Pagamentos, inclusive parciais
+- [x] Aviso de atraso
 
 **Pronta quando** o app mostra quanto cada pessoa deve agora e nos próximos ciclos.
 

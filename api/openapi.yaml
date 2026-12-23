@@ -393,6 +393,99 @@ paths:
         "204": { description: "Deleted" }
         default: { $ref: "#/components/responses/Problem" }
 
+  /api/people:
+    get:
+      operationId: listPeople
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Everyone with a tab, and what each one owes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Person" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createPerson
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 30 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+        "409":
+          description: The name is in use
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/people/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getTab
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: What the person consumed and paid
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tab" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updatePerson
+      summary: Rename, close or open the tab again. A new entry also opens it.
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, closed]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 30 }
+                closed: { type: boolean }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+        "409":
+          description: The name is in use, or the person still owes something
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deletePerson
+      responses:
+        "204": { description: "Deleted" }
+        "409":
+          description: The tab has entries
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /api/suggestion:
     get:
       operationId: suggestCategory
@@ -407,11 +500,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [category_id, fixed_id]
+                required: [category_id, fixed_id, person_id]
                 additionalProperties: false
                 properties:
                   category_id: { type: [string, "null"], format: uuid }
                   fixed_id: { type: [string, "null"], format: uuid, description: "A fixed expense not paid yet in the cycle." }
+                  person_id: { type: [string, "null"], format: uuid, description: "Who had a part of it." }
         default: { $ref: "#/components/responses/Problem" }
 
   /api/plans:
@@ -642,10 +736,11 @@ components:
 
     Kind:
       type: string
-      enum: [expense, income, refund, transfer]
+      enum: [expense, income, refund, transfer, repayment]
       description: |
         A refund gives back money of a purchase, so it reduces the spending. A transfer is between
-        accounts of the user, such as paying the card, and counts as neither.
+        accounts of the user, such as paying the card, and counts as neither. A repayment comes
+        from someone with a tab, and is not income.
     Installment:
       type: object
       required: [number, count]
@@ -674,6 +769,8 @@ components:
           description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
         fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays." }
+        person_id: { type: [string, "null"], format: uuid, description: "Who paid. Only for a repayment, which needs it." }
+        shares: { type: array, maxItems: 100, description: "Without it, an edit keeps the ones that exist.", items: { $ref: "#/components/schemas/Share" } }
 
     NewTransaction:
       type: object
@@ -693,10 +790,12 @@ components:
           description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
         fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays." }
+        person_id: { type: [string, "null"], format: uuid, description: "Who paid. Only for a repayment, which needs it." }
+        shares: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Share" } }
 
     Transaction:
       type: object
-      required: [id, account_id, category_id, date, amount_cents, kind, description, fixed_id, installment, expected]
+      required: [id, account_id, category_id, date, amount_cents, kind, description, fixed_id, person_id, shares, installment, expected]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
@@ -707,6 +806,8 @@ components:
         kind: { $ref: "#/components/schemas/Kind" }
         description: { type: string }
         fixed_id: { type: [string, "null"], format: uuid }
+        person_id: { type: [string, "null"], format: uuid }
+        shares: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Share" } }
         installment:
           oneOf:
             - type: "null"
@@ -733,6 +834,7 @@ components:
         total_cents: { type: integer, format: int64, minimum: -100000000000, maximum: -2, description: "The whole purchase." }
         description: { type: string, minLength: 1, maxLength: 200 }
         count: { type: integer, minimum: 2, maximum: 99 }
+        shares: { type: array, maxItems: 100, description: "Of the whole purchase. Each instalment is split in the same proportions.", items: { $ref: "#/components/schemas/Share" } }
         current: { type: integer, minimum: 1, maximum: 99, default: 1, description: "Greater than 1 for a purchase already going on." }
     Plan:
       type: object
@@ -748,13 +850,14 @@ components:
           description: The recorded and the expected ones, in order. Older ones may be missing.
           items:
             type: object
-            required: [transaction_id, number, date, amount_cents, expected, cycle]
+            required: [transaction_id, number, date, amount_cents, shared_cents, expected, cycle]
             additionalProperties: false
             properties:
               transaction_id: { type: string, format: uuid }
               number: { type: integer }
               date: { type: string, format: date }
               amount_cents: { type: integer, format: int64 }
+              shared_cents: { type: integer, format: int64, description: "The part of other people, always positive." }
               expected: { type: boolean }
               cycle: { $ref: "#/components/schemas/Month" }
 
@@ -776,7 +879,7 @@ components:
           items: { $ref: "#/components/schemas/ReviewItem" }
     ReviewItem:
       type: object
-      required: [key, date, amount_cents, kind, description, category_id, fixed_id, installment, match]
+      required: [key, date, amount_cents, kind, description, category_id, fixed_id, person_id, installment, match]
       additionalProperties: false
       properties:
         key: { type: string }
@@ -786,6 +889,7 @@ components:
         description: { type: string }
         category_id: { type: [string, "null"], format: uuid }
         fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it seems to pay." }
+        person_id: { type: [string, "null"], format: uuid, description: "Who was last chosen for the same store." }
         installment:
           oneOf:
             - type: "null"
@@ -795,7 +899,7 @@ components:
             - type: "null"
             - type: object
               description: Something recorded before that seems to be the same.
-              required: [transaction_id, date, amount_cents, description, kind, category_id, fixed_id, expected, sure]
+              required: [transaction_id, date, amount_cents, description, kind, category_id, fixed_id, person_id, shares, expected, sure]
               additionalProperties: false
               properties:
                 transaction_id: { type: string, format: uuid }
@@ -805,6 +909,8 @@ components:
                 kind: { $ref: "#/components/schemas/Kind" }
                 category_id: { type: [string, "null"], format: uuid }
                 fixed_id: { type: [string, "null"], format: uuid }
+                person_id: { type: [string, "null"], format: uuid }
+                shares: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Share" } }
                 expected: { type: boolean }
                 sure: { type: boolean, description: "When false, ask the user." }
     NewImport:
@@ -837,6 +943,8 @@ components:
               kind: { $ref: "#/components/schemas/Kind" }
               description: { type: string, minLength: 1, maxLength: 200 }
               fixed_id: { type: [string, "null"], format: uuid }
+              person_id: { type: [string, "null"], format: uuid }
+              shares: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Share" } }
               installment:
                 oneOf:
                   - type: "null"
@@ -855,6 +963,66 @@ components:
         linked: { type: integer }
         ignored: { type: integer }
         latest: { type: boolean, description: "The only one of its account that can be undone." }
+
+    Share:
+      type: object
+      description: The part of someone else. The rest is of the user.
+      required: [person_id, amount_cents]
+      additionalProperties: false
+      properties:
+        person_id: { type: string, format: uuid }
+        amount_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
+    Person:
+      type: object
+      required: [id, name, color, closed, owed_cents, late_cents, late_since, next]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        color: { type: integer, minimum: 0, maximum: 2, description: "Of the paper of the tab." }
+        closed: { type: boolean }
+        owed_cents: { type: integer, format: int64, description: "Until this cycle. Negative when paid in advance." }
+        late_cents: { type: integer, format: int64, description: "The part whose invoice already fell due." }
+        late_since: { type: [string, "null"], format: date }
+        next:
+          type: array
+          description: What enters the tab in each of the next cycles.
+          items:
+            type: object
+            required: [cycle, amount_cents]
+            additionalProperties: false
+            properties:
+              cycle: { $ref: "#/components/schemas/Month" }
+              amount_cents: { type: integer, format: int64 }
+    Tab:
+      type: object
+      required: [person, items]
+      additionalProperties: false
+      properties:
+        person: { $ref: "#/components/schemas/Person" }
+        items:
+          type: array
+          description: Until this cycle, newest first.
+          items:
+            type: object
+            required: [transaction_id, date, description, installment, amount_cents, payment]
+            additionalProperties: false
+            properties:
+              transaction_id: { type: string, format: uuid }
+              date: { type: string, format: date }
+              description: { type: string }
+              installment:
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    required: [plan_id, number, count]
+                    additionalProperties: false
+                    properties:
+                      plan_id: { type: string, format: uuid }
+                      number: { type: integer }
+                      count: { type: integer }
+              amount_cents: { type: integer, format: int64, description: "Negative when it was paid or refunded." }
+              payment: { type: boolean }
 
     CyclePlan:
       type: object

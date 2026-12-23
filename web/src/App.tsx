@@ -7,17 +7,19 @@ import { Failed } from './components/Failed'
 import { NameDialog } from './components/NameDialog'
 import { Nav, type Screen } from './components/Nav'
 import { Toast, type ToastMessage } from './components/Toast'
-import { TransactionDialog } from './components/TransactionDialog'
+import { type Preset, TransactionDialog } from './components/TransactionDialog'
 import { today } from './lib/dates'
 import { Budget } from './screens/Budget'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
 import { Outflows } from './screens/Outflows'
 import { PastCycles } from './screens/PastCycles'
+import { People } from './screens/People'
 import { Plans } from './screens/Plans'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 import { Statement } from './screens/Statement'
+import { TabScreen } from './screens/TabScreen'
 
 export function App() {
   const me = useMe()
@@ -29,16 +31,18 @@ export function App() {
 const titles: Record<Screen, string> = {
   inicio: 'Início', extrato: 'Extrato', parcelas: 'Parcelas', importar: 'Importar', ajustes: 'Ajustes',
   plano: 'Plano do ciclo', saidas: 'O que sai da conta', ciclos: 'Ciclos anteriores',
+  comandas: 'Comandas', comanda: 'Comanda',
 }
 
 function SignedIn({ user }: { user: User }) {
-  const screen = useScreen()
+  const [screen, id] = useScreen()
   const now = today(user.timezone)
   const [cycle, setCycle] = useState<string>() // undefined follows the current one
   const seen = useCycle(now, cycle)
   const current = useCycle(now).data?.id
   const go = (id: string) => setCycle(id === current ? undefined : id)
-  const [editing, setEditing] = useState<Transaction | 'new' | 'account' | null>(null)
+  const [editing, setEditing] = useState<Transaction | Preset | 'new' | null>(null)
+  const [firstAccount, setFirstAccount] = useState<Preset | 'new' | null>(null) // what comes after it
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
   const accounts = useAccounts()
@@ -46,7 +50,7 @@ function SignedIn({ user }: { user: User }) {
   useEffect(() => {
     document.title = `${titles[screen]} | Comanda`
     scrollTo(0, 0)
-  }, [screen])
+  }, [screen, id])
 
   // Goes to where the transaction is, when it is out of the cycle on the screen.
   const show = (day: string) => {
@@ -54,7 +58,10 @@ function SignedIn({ user }: { user: User }) {
   }
 
   // The first thing to record is an account.
-  const edit = (what: Transaction | 'new') => setEditing(what === 'new' && accounts.data?.length === 0 ? 'account' : what)
+  const edit = (what: Transaction | Preset | 'new') => {
+    if (accounts.data?.length === 0 && (what === 'new' || !('id' in what))) setFirstAccount(what)
+    else setEditing(what)
+  }
 
   const shared = { seen, now, edit, picker: <CyclePicker cycle={seen.data} id={cycle} go={go} now={now} /> }
   return (
@@ -74,28 +81,32 @@ function SignedIn({ user }: { user: User }) {
             }}
           />
         )}
+        {screen === 'comandas' && <People now={now} notify={setToast} />}
+        {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
         {screen === 'parcelas' && <Plans now={now} notify={setToast} />}
         {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
         {screen === 'ajustes' && <Settings user={user} notify={setToast} />}
       </main>
-      {editing &&
-        (editing === 'account' ? (
-          <NameDialog kind="account" close={() => setEditing(null)} saved={() => setEditing('new')} notify={setToast} />
-        ) : (
-          <TransactionDialog
-            transaction={editing === 'new' ? undefined : editing}
-            now={now}
-            close={() => setEditing(null)}
-            saved={show}
-            notify={setToast}
-          />
-        ))}
+      {firstAccount && (
+        <NameDialog kind="account" close={() => setFirstAccount(null)} saved={() => setEditing(firstAccount)} notify={setToast} />
+      )}
+      {editing && (
+        <TransactionDialog
+          transaction={editing !== 'new' && 'id' in editing ? editing : undefined}
+          preset={editing !== 'new' && !('id' in editing) ? editing : undefined}
+          now={now}
+          close={() => setEditing(null)}
+          saved={show}
+          notify={setToast}
+        />
+      )}
       <Toast message={toast} close={closeToast} />
     </>
   )
 }
 
-function useScreen(): Screen {
+/** The screen in the address, and what it shows: #comanda/ID. */
+function useScreen(): [Screen, string] {
   const hash = useSyncExternalStore(
     (changed) => {
       addEventListener('hashchange', changed)
@@ -103,5 +114,6 @@ function useScreen(): Screen {
     },
     () => location.hash.slice(1),
   )
-  return hash in titles ? (hash as Screen) : 'inicio'
+  const [screen = '', id = ''] = hash.split('/')
+  return [Object.hasOwn(titles, screen) ? (screen as Screen) : 'inicio', id]
 }

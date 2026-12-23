@@ -50,18 +50,23 @@ type ImportItem struct {
 	Description   string                 `json:"description"`
 	Installment   *statement.Installment `json:"installment"`
 	FixedID       *uuid.UUID             `json:"fixed_id"`
+	PersonID      *uuid.UUID             `json:"person_id"`
+	Shares        []budget.Share         `json:"shares"`
 }
 
 // Background is what the review of a statement needs to know.
 type Background struct {
 	Known      map[string]bool // keys of entries that were already imported
 	Recorded   []statement.Recorded
-	Categories map[string]uuid.UUID // last one of each store
-	Fixed      map[string]uuid.UUID // the fixed expense that each entry seems to pay, by key
+	Categories map[string]uuid.UUID         // last one of each store
+	Fixed      map[string]uuid.UUID         // the fixed expense that each entry seems to pay, by key
+	People     map[string]uuid.UUID         // who each entry seems to be of, or from, by key
+	Shares     map[uuid.UUID][]budget.Share // of each recorded transaction
 }
 
 func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, file statement.Statement) (Background, error) {
-	b := Background{Known: map[string]bool{}, Categories: map[string]uuid.UUID{}, Fixed: map[string]uuid.UUID{}}
+	b := Background{Known: map[string]bool{}, Categories: map[string]uuid.UUID{}, Fixed: map[string]uuid.UUID{},
+		People: map[string]uuid.UUID{}, Shares: map[uuid.UUID][]budget.Share{}}
 	keys, stores := make([]string, len(file.Items)), make([]string, len(file.Items))
 	from, to := file.From, file.To
 	for i, item := range file.Items {
@@ -88,7 +93,7 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 		}
 
 		rows, err = tx.Query(ctx, `
-			SELECT t.id, t.date, t.amount_cents, t.description, t.store, t.kind, t.category_id, t.fixed_id, t.expected, t.installment, p.count
+			SELECT t.id, t.date, t.amount_cents, t.description, t.store, t.kind, t.category_id, t.fixed_id, t.expected, t.installment, p.count, t.person_id, `+selectShares+`
 			FROM transactions t LEFT JOIN plans p ON p.user_id = t.user_id AND p.id = t.plan_id
 			WHERE t.user_id = $1 AND t.account_id = $2 AND (t.plan_id IS NOT NULL OR t.date BETWEEN $3 AND $4)
 				AND NOT EXISTS (SELECT FROM import_entries e WHERE e.user_id = t.user_id AND e.transaction_id = t.id)
@@ -98,7 +103,9 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 		}
 		b.Recorded, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r statement.Recorded, err error) {
 			var number, count *int
-			err = row.Scan(&r.ID, &r.Date, &r.AmountCents, &r.Description, &r.Store, &r.Kind, &r.CategoryID, &r.FixedID, &r.Expected, &number, &count)
+			var shares []budget.Share
+			err = row.Scan(&r.ID, &r.Date, &r.AmountCents, &r.Description, &r.Store, &r.Kind, &r.CategoryID, &r.FixedID, &r.Expected, &number, &count, &r.PersonID, &shares)
+			b.Shares[r.ID] = shares
 			if number != nil {
 				r.Installment = &statement.Installment{Number: *number, Count: *count}
 			}
@@ -111,6 +118,15 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 		g, err := newGuesser(ctx, tx, userID, from, stores)
 		if err != nil {
 			return err
+		}
+		people, err := findLastPeople(ctx, tx, userID, stores)
+		if err != nil {
+			return err
+		}
+		for _, item := range file.Items {
+			if id := people.of(item); id != nil {
+				b.People[item.Key] = *id
+			}
 		}
 		invoice, isInvoice := budget.Invoice(file.From, file.To)
 		for _, item := range file.Items {
@@ -156,6 +172,7 @@ func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (c
 		if err != nil {
 			return err
 		}
+		shares := map[uuid.UUID][]budget.Share{}
 		simple := &pgx.Batch{} // most of a statement goes in one trip to the database
 		for _, item := range in.Items {
 			if item.Action == ActionLink || (item.Action == ActionCreate && item.Installment != nil) {
@@ -168,11 +185,20 @@ func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (c
 			if item.Action == ActionCreate {
 				id = new(uuid.NewV7())
 				simple.Queue(insertItem, userID, in.AccountID, item.CategoryID, item.Date, item.AmountCents, item.Kind,
-					item.Description, statement.Store(item.Description), nil, nil, id, cycle, item.FixedID)
+					item.Description, statement.Store(item.Description), nil, nil, id, cycle, item.FixedID, payer(item.Kind, item.PersonID))
+				shares[*id] = item.Shares
 			}
 			simple.Queue(insertEntry, userID, in.AccountID, item.Key, in.ID, item.Action, id, nil)
 		}
 		if err := tx.SendBatch(ctx, simple).Close(); err != nil {
+			return err
+		}
+		if err := addShares(ctx, tx, userID, shares); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE people p SET closed = false FROM import_entries e JOIN transactions t ON t.user_id = e.user_id AND t.id = e.transaction_id
+			WHERE p.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND t.person_id = p.id AND p.closed`, userID, in.ID); err != nil {
 			return err
 		}
 		return placeInstallments(ctx, tx, userID, in.AccountID)
@@ -201,10 +227,13 @@ func importItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput
 		var plan uuid.UUID
 		if plan, err = planFor(ctx, tx, userID, in, item); err == nil {
 			_, err = tx.Exec(ctx, insertItem, userID, in.AccountID, item.CategoryID, item.Date, item.AmountCents, item.Kind,
-				item.Description, statement.Store(item.Description), plan, item.Installment.Number, id, cycle, nil)
+				item.Description, statement.Store(item.Description), plan, item.Installment.Number, id, cycle, nil, nil)
 		}
 	}
 	if err != nil {
+		return err
+	}
+	if err := setShares(ctx, tx, userID, *id, item.Shares); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, insertEntry, userID, in.AccountID, item.Key, in.ID, item.Action, id, before)
@@ -212,8 +241,8 @@ func importItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput
 }
 
 const insertItem = `
-	INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, kind, description, store, plan_id, installment, id, cycle, fixed_id)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`
+	INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, kind, description, store, plan_id, installment, id, cycle, fixed_id, person_id)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`
 
 const insertEntry = `
 	INSERT INTO import_entries (user_id, account_id, key, import_id, action, transaction_id, before)
@@ -246,18 +275,21 @@ func startPlan(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput,
 	return id, installments{
 		account: in.AccountID, category: item.CategoryID, description: item.Description,
 		first: item.Installment.Number + 1, last: item.Installment.Count, date: item.Date.AddMonths(1), cents: item.AmountCents,
+		shares: item.Shares, of: item.AmountCents,
 	}.insert(ctx, tx, userID, id)
 }
 
 // linkItem takes the date and the amount from the bank, and keeps what the user wrote.
 func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem, cycle *date.Month) (before []byte, err error) {
-	var hasPlan bool
+	var plan *uuid.UUID
+	var shares []budget.Share
+	var cents int64
 	err = tx.QueryRow(ctx, `
 		SELECT jsonb_build_object('date', date, 'amount_cents', amount_cents, 'kind', kind, 'store', store, 'category_id', category_id,
 			'plan_id', plan_id, 'installment', installment, 'expected', expected,
-			'cycle', cycle, 'fixed_id', fixed_id), plan_id IS NOT NULL
-		FROM transactions WHERE user_id = $1 AND id = $2 AND account_id = $3 AND (amount_cents < 0) = ($4::bigint < 0) FOR UPDATE`,
-		userID, item.TransactionID, in.AccountID, item.AmountCents).Scan(&before, &hasPlan)
+			'cycle', cycle, 'fixed_id', fixed_id, 'person_id', person_id, 'shares', `+selectShares+`), plan_id, amount_cents, `+selectShares+`
+		FROM transactions t WHERE user_id = $1 AND id = $2 AND account_id = $3 AND (amount_cents < 0) = ($4::bigint < 0) FOR UPDATE`,
+		userID, item.TransactionID, in.AccountID, item.AmountCents).Scan(&before, &plan, &cents, &shares)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrStaleReview
 	}
@@ -265,25 +297,32 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 		return nil, err
 	}
 	fixed := item.FixedID
-	if hasPlan || item.Installment != nil {
+	if plan != nil || item.Installment != nil {
 		fixed = nil
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, cycle = $8, fixed_id = $9, expected = false, updated_at = now()
+		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, cycle = $8, fixed_id = $9, person_id = $10, expected = false, updated_at = now()
 		WHERE user_id = $1 AND id = $2`,
-		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind, cycle, fixed); err != nil {
+		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind, cycle, fixed, payer(item.Kind, item.PersonID)); err != nil {
 		return nil, err
 	}
-	if item.Installment == nil || hasPlan {
+	if plan != nil && !budget.SameShares(item.Shares, budget.Split(shares, cents, item.AmountCents)) {
+		// It changed hands in the review, and the instalments to come go along.
+		if err := followShares(ctx, tx, userID, *plan, item.Shares, item.AmountCents); err != nil {
+			return nil, err
+		}
+		return append(before[:len(before)-1], `, "followed": true}`...), nil
+	}
+	if item.Installment == nil || plan != nil {
 		return before, nil
 	}
 	// It was written down as a single purchase, and the bank says that it has instalments.
-	plan, err := startPlan(ctx, tx, userID, in, item)
+	started, err := startPlan(ctx, tx, userID, in, item)
 	if err != nil {
 		return nil, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE transactions SET plan_id = $3, installment = $4 WHERE user_id = $1 AND id = $2`,
-		userID, item.TransactionID, plan, item.Installment.Number)
+		userID, item.TransactionID, started, item.Installment.Number)
 	return before, err
 }
 
@@ -313,6 +352,15 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 		if err := lockAccount(ctx, tx, userID, account); err != nil {
 			return err
 		}
+		rows, err := tx.Query(ctx, `
+			SELECT transaction_id FROM import_entries WHERE user_id = $1 AND import_id = $2 AND transaction_id IS NOT NULL AND before->'followed' IS NOT NULL`, userID, id)
+		if err != nil {
+			return err
+		}
+		followed, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
 		var later bool
 		if err := tx.QueryRow(ctx, `
 			SELECT EXISTS (SELECT FROM imports later JOIN imports i ON i.user_id = later.user_id AND i.account_id = later.account_id
@@ -324,14 +372,24 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 		}
 		for _, sql := range []string{`
 			UPDATE transactions t SET
-				date = (e.before->>'date')::date, amount_cents = (e.before->>'amount_cents')::bigint, store = e.before->>'store', kind = e.before->>'kind',
+				date = (e.before->>'date')::date, amount_cents = (e.before->>'amount_cents')::bigint, store = e.before->>'store',
+				kind = CASE WHEN e.before->>'kind' = 'repayment' AND w.id IS NULL THEN 'income' ELSE e.before->>'kind' END, person_id = w.id,
 				category_id = (SELECT c.id FROM categories c WHERE c.user_id = $1 AND c.id = (e.before->>'category_id')::uuid),
 				plan_id = (e.before->>'plan_id')::uuid, installment = (e.before->>'installment')::smallint,
 				cycle = (e.before->>'cycle')::date,
 				fixed_id = (SELECT f.id FROM fixed_expenses f WHERE f.user_id = $1 AND f.id = (e.before->>'fixed_id')::uuid),
 				expected = (e.before->>'expected')::boolean, updated_at = now()
-			FROM import_entries e
+			FROM import_entries e LEFT JOIN people w ON w.user_id = $1 AND w.id = (e.before->>'person_id')::uuid
 			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = t.id`, `
+			DELETE FROM shares s USING import_entries e
+			WHERE s.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = s.transaction_id`, `
+			INSERT INTO shares (user_id, transaction_id, person_id, amount_cents)
+			SELECT $1, t.id, w.id, (part->>'amount_cents')::bigint
+			FROM import_entries e
+			JOIN transactions t ON t.user_id = $1 AND t.id = e.transaction_id
+			CROSS JOIN jsonb_array_elements(coalesce(e.before->'shares', '[]')) part
+			JOIN people w ON w.user_id = $1 AND w.id = (part->>'person_id')::uuid
+			WHERE e.user_id = $1 AND e.import_id = $2 AND e.action = 'link'`, `
 			DELETE FROM transactions t USING import_entries e
 			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'create' AND e.transaction_id = t.id`,
 			`DELETE FROM plans WHERE user_id = $1 AND import_id = $2`,
@@ -339,6 +397,17 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 		} {
 			if _, err := tx.Exec(ctx, sql, userID, id); err != nil {
 				return err
+			}
+		}
+		for _, id := range followed {
+			t, err := transaction(ctx, tx, userID, id)
+			if err != nil {
+				return err
+			}
+			if t.Installment != nil {
+				if err := followShares(ctx, tx, userID, t.Installment.PlanID, t.Shares, t.AmountCents); err != nil {
+					return err
+				}
 			}
 		}
 		if err := forget(ctx, tx, userID, account, was); err != nil {

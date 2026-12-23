@@ -3,11 +3,11 @@ import { cycleMonth } from '../lib/cycle'
 import { monthName, shiftMonth, shortMonth } from '../lib/dates'
 import { money } from '../lib/money'
 
-/** How much of the instalments falls in each of the next six cycles. */
+/** How much of the instalments, only the part of the user, falls in each of the next six cycles. */
 export function PlanColumns({ plans, cycle, now }: { plans: Plan[]; cycle: Cycle; now: string }) {
   const cycles = Array.from({ length: 6 }, (_, i) => shiftMonth(cycle.id, i))
   const all = plans.flatMap((p) => p.installments)
-  const totals = cycles.map((c) => all.reduce((sum, i) => (i.cycle === c ? sum - i.amount_cents : sum), 0))
+  const totals = cycles.map((c) => all.reduce((sum, i) => (i.cycle === c ? sum - i.amount_cents - i.shared_cents : sum), 0))
   const top = Math.max(...totals, 1)
   return (
     <ul className="cols">

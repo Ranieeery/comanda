@@ -114,6 +114,16 @@ consulta soma os lançamentos de novo, então uma correção vale em todo lugar 
   passam a valer.
 - **Hoje** vem do aparelho, que sabe onde a pessoa está.
 
+## Comandas
+
+- **Parte de cada pessoa:** a tabela `shares` guarda, por lançamento, só a parte dos outros. O resto
+  é do dono. Assim a fatura usa o valor inteiro, e o "posso gastar" desconta as partes.
+- **Parcelas:** cada uma tem as próprias partes, inclusive as previstas. O arredondamento é feito
+  dentro da parcela, então a soma das partes nunca passa do valor dela.
+- **Pagamento:** é um lançamento do tipo `repayment`, com a pessoa. Num cartão, conta como pagamento
+  da fatura.
+- **Saldo e atraso** são calculados a cada consulta, como o ciclo. Nada fica gravado.
+
 ## Offline
 
 Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compras.

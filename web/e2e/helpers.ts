@@ -18,7 +18,11 @@ export const slip = (page: Page) => page.locator('.slip .big')
 export const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
 // Waits for the new screen, because the old one also has rows with the same words.
 export async function open(page: Page, name: string) {
-  await nav(page, name).click()
+  // On the phone, the settings are in the home screen.
+  if (name === 'Ajustes' && (page.viewportSize()?.width ?? 0) < 960) {
+    await open(page, 'Início')
+    await page.getByRole('main').getByRole('link', { name }).click()
+  } else await nav(page, name).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeAttached()
 }
 export const add = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Lançar' })

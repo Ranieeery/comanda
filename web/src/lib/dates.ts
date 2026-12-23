@@ -45,6 +45,10 @@ export function monthName(month: string, now: string) {
 /** "24 de dezembro", or "24 de dezembro de 2025" when it is not the current year. */
 export const dayName = (day: string, now: string) => dayAndMonth(day) + (day.slice(0, 4) === now.slice(0, 4) ? '' : ` de ${day.slice(0, 4)}`)
 
+/** "24 dez", or "24 dez 2025" when it is not the current year. */
+export const shortDay = (day: string, now: string) =>
+  `${Number(day.slice(8))} ${shortMonth(monthOf(day))}${day.slice(0, 4) === now.slice(0, 4) ? '' : ` ${day.slice(0, 4)}`}`
+
 /** "24 nov a 24 dez", or the name of the month when the cycle is a whole one. */
 export function periodName({ from, to }: { from: string; to: string }, now: string) {
   if (monthOf(from) === monthOf(to) && from.endsWith('-01')) return monthName(monthOf(from), now)

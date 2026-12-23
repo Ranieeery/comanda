@@ -110,3 +110,9 @@ centenas de lançamentos por ciclo, então somar tudo de novo não pesa.
 **Descartado:** somar o que entrou na conta.
 **Por quê:** o salário cai num dia do ciclo, e antes dele o app diria que não dá para gastar nada.
 Entradas avulsas, como um reembolso, também não devem virar gasto sem decisão.
+
+### D22. O pagamento da comanda é um lançamento comum
+**Descartado:** uma tabela só de pagamentos.
+**Por quê:** o Pix da pessoa também vem no extrato. Como lançamento, ele passa pela mesma
+conciliação das compras. Em troca, todo pagamento precisa de uma conta. Quem recebe em dinheiro
+pode criar a conta "Dinheiro".

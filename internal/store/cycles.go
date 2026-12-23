@@ -170,15 +170,16 @@ func load(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from func(*snapshot)
 
 	first := from(&n)
 	rows, err = tx.Query(ctx, `
-		SELECT cycle, date, amount_cents, kind, account_id, description, plan_id IS NOT NULL, expected, fixed_id
-		FROM transactions WHERE user_id = $1 AND (cycle >= $2 OR (cycle IS NULL AND date >= $3))
+		SELECT cycle, date, amount_cents, kind, account_id, description, plan_id IS NOT NULL, expected, fixed_id,
+			coalesce((SELECT sum(amount_cents) FROM shares s WHERE s.user_id = $1 AND s.transaction_id = t.id), 0)::bigint
+		FROM transactions t WHERE user_id = $1 AND (cycle >= $2 OR (cycle IS NULL AND date >= $3))
 		ORDER BY date, id`, userID, first, first.First().AddDays(-75)) // more than any cycle of that name can start before it
 	if err != nil {
 		return nil, err
 	}
 	n.entries, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (e budget.Entry, err error) {
 		var cycle *date.Month
-		err = row.Scan(&cycle, &e.Date, &e.AmountCents, &e.Kind, &e.AccountID, &e.Description, &e.Installment, &e.Expected, &e.FixedID)
+		err = row.Scan(&cycle, &e.Date, &e.AmountCents, &e.Kind, &e.AccountID, &e.Description, &e.Installment, &e.Expected, &e.FixedID, &e.SharedCents)
 		e.Cycle = n.cycleOf(cycle, e.AccountID, e.Date)
 		return e, err
 	})

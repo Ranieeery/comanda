@@ -1,17 +1,18 @@
 import type { Category, Transaction } from '../api/client'
+import { ownCents } from './shares'
 
 export type Slice = { name: string; cents: number }
 
 const maxSlices = 6
 
-/** What was spent in each category, minus the refunds. Transfers do not count. */
+/** What the user spent in each category, minus the refunds. Only expenses and refunds count. */
 export function byCategory(transactions: Transaction[], categories: Category[]) {
   const names = new Map(categories.map((c) => [c.id, c.name]))
   const totals = new Map<string, number>()
   for (const t of transactions) {
-    if (t.kind === 'transfer' || t.kind === 'income') continue
+    if (t.kind !== 'expense' && t.kind !== 'refund') continue
     const name = names.get(t.category_id ?? '') ?? 'Sem categoria'
-    totals.set(name, (totals.get(name) ?? 0) - t.amount_cents)
+    totals.set(name, (totals.get(name) ?? 0) - ownCents(t))
   }
   let slices: Slice[] = [...totals].map(([name, cents]) => ({ name, cents })).filter((s) => s.cents > 0).sort((a, b) => b.cents - a.cents)
   if (slices.length > maxSlices) {

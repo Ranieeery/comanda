@@ -140,6 +140,7 @@ func (g *guesser) guess(store string, cycle date.Month) *uuid.UUID {
 type Suggestion struct {
 	CategoryID *uuid.UUID `json:"category_id"`
 	FixedID    *uuid.UUID `json:"fixed_id"`
+	PersonID   *uuid.UUID `json:"person_id"`
 }
 
 func (s *Store) Suggest(ctx context.Context, userID uuid.UUID, description string, day date.Date) (out Suggestion, err error) {
@@ -160,7 +161,11 @@ func (s *Store) Suggest(ctx context.Context, userID uuid.UUID, description strin
 		if f := byID(g.fixed, out.FixedID); f != nil && out.CategoryID == nil {
 			out.CategoryID = f.CategoryID
 		}
-		return nil
+		people, err := findLastPeople(ctx, tx, userID, []string{store})
+		if id, ok := people.shared[store]; ok {
+			out.PersonID = &id
+		}
+		return err
 	})
 }
 

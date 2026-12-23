@@ -26,9 +26,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
     await check('sign-in')
     await signIn(page)
-    for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Parcelas', 'plans'], ['Ajustes', 'settings']] as const) {
+    for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Parcelas', 'plans'], ['Comandas', 'people'], ['Ajustes', 'settings']] as const) {
       await open(page, name)
-      await expect(page.locator('.row').first()).toBeVisible()
+      await expect(page.locator('.row, .mini').first()).toBeVisible()
       await check(title)
     }
     for (const [hash, title] of [['plano', 'Plano do ciclo'], ['saidas', 'O que sai da conta'], ['ciclos', 'Ciclos anteriores']] as const) {
@@ -36,6 +36,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
       await expect(page.getByText('Carregando')).toHaveCount(0)
       await check(hash)
+    }
+    await open(page, 'Comandas')
+    await page.getByRole('link', { name: /^Ana/ }).click()
+    await expect(page.locator('.items.tab')).toBeVisible()
+    await check('tab')
+    for (const name of ['Editar', 'Registrar pagamento', 'Pôr na comanda']) {
+      await page.getByRole('button', { name }).click()
+      await check(name.replace(/\W/g, ''))
+      await page.keyboard.press('Escape')
     }
     await page.goto('/#plano')
     for (const name of [/^Renda/, /^Fechamento/, 'Adicionar gasto fixo', /^Aluguel/]) {
@@ -49,6 +58,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await add(page).click()
     await page.getByLabel('Valor em reais').pressSequentially('300')
+    await page.getByText('Dividir', { exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Ana' }).check()
     await check('purchase')
     await page.getByLabel('Parcelas').selectOption('3 vezes')
     await check('form')
@@ -64,5 +75,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await choose(page, 'checking')
     await expect(page.getByRole('heading', { name: 'Novos' })).toBeVisible()
     await check('review')
+    await page.getByRole('button', { name: /^Dividir/ }).first().click()
+    await check('share')
   })
 }

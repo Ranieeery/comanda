@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -180,7 +181,7 @@ func TestTransactions(t *testing.T) {
 	}
 
 	// The phone did not get the first answer and sends the purchase again, after the edit.
-	if got := call[store.Transaction](c, http.StatusOK, "POST", "/api/transactions", first); got != want {
+	if got := call[store.Transaction](c, http.StatusOK, "POST", "/api/transactions", first); !reflect.DeepEqual(got, want) {
 		t.Errorf("sending again changed it to %+v", got)
 	}
 	if got := descriptions(); len(got) != 3 {

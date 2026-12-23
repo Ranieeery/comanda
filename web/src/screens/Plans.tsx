@@ -34,7 +34,7 @@ export function Plans({ now, notify }: { now: string; notify: Notify }) {
         )}
         {cycle && plans.data && plans.data.length > 0 && (
           <>
-            <p className="lead">{cycle.by_card ? 'Quanto das compras parceladas cai em cada fatura, pelo mês em que ela vence, em reais.' : 'Quanto das compras parceladas cai em cada mês, em reais.'}</p>
+            <p className="lead">{cycle.by_card ? 'Sua parte das compras parceladas em cada fatura, pelo mês em que ela vence, em reais.' : 'Sua parte das compras parceladas em cada mês, em reais.'}</p>
             <PlanColumns plans={plans.data} cycle={cycle} now={now} />
             <section className="block">
               <div className="head">
@@ -51,6 +51,7 @@ export function Plans({ now, notify }: { now: string; notify: Notify }) {
                           <small>
                             Parcela {installmentIn(p, cycle.id).number} de {p.count}, acaba {inCycle(last.cycle, cycle.by_card, now)}
                           </small>
+                          {last.shared_cents > 0 && <small>{money(last.shared_cents)} de outras pessoas</small>}
                         </span>
                         <span>
                           {money(-last.amount_cents)}

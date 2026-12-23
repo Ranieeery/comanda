@@ -94,11 +94,21 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 
 - Não há limite de pessoas.
 - Uma compra pode ir inteira para a comanda de alguém ou ser dividida entre várias pessoas.
-- Numa compra parcelada, a dívida entra na comanda uma parcela por ciclo.
-- O pagamento da pessoa abate a comanda e não conta como renda. Pode ser parcial.
+- "Dividir" começa em partes iguais, e os centavos que sobram ficam com o dono. Dá para digitar
+  a parte de cada um.
+- Numa compra parcelada, a dívida entra na comanda uma parcela por ciclo, na mesma proporção.
+  Mudar a divisão de uma parcela muda também as previstas.
+- O pagamento da pessoa abate a comanda e não conta como renda. Pode ser parcial ou adiantado, e
+  quita primeiro o mais antigo.
+- O pagamento é um lançamento na conta em que o dinheiro entrou, então a importação do extrato o
+  reconhece em vez de duplicar.
+- Um estorno pode ir para a comanda e diminui o que a pessoa deve.
 - O total da fatura continua inteiro, porque quem paga o banco é o dono do cartão.
-- Um atraso gera um aviso com o valor em aberto, sem reduzir o "posso gastar".
+- O que não foi pago até o vencimento da fatura está atrasado. O app mostra o valor e desde
+  quando, sem reduzir o "posso gastar".
 - Na v1, cada pessoa tem uma única comanda, que continua aberta entre os ciclos.
+- Uma comanda só fecha quando não há nada a pagar, nem nos próximos ciclos. O histórico fica, e
+  um lançamento novo a reabre.
 
 Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comanda da Ana",
 "Fechar a comanda".

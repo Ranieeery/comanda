@@ -335,6 +335,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPeople"];
+        put?: never;
+        post: operations["createPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getTab"];
+        /** Rename, close or open the tab again. A new entry also opens it. */
+        put: operations["updatePerson"];
+        post?: never;
+        delete: operations["deletePerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/suggestion": {
         parameters: {
             query?: never;
@@ -514,10 +549,11 @@ export interface components {
         AmountCents: number;
         /**
          * @description A refund gives back money of a purchase, so it reduces the spending. A transfer is between
-         *     accounts of the user, such as paying the card, and counts as neither.
+         *     accounts of the user, such as paying the card, and counts as neither. A repayment comes
+         *     from someone with a tab, and is not income.
          * @enum {string}
          */
-        Kind: "expense" | "income" | "refund" | "transfer";
+        Kind: "expense" | "income" | "refund" | "transfer" | "repayment";
         Installment: {
             number: number;
             count: number;
@@ -544,6 +580,13 @@ export interface components {
              * @description The fixed expense that it pays.
              */
             fixed_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Who paid. Only for a repayment, which needs it.
+             */
+            person_id?: string | null;
+            /** @description Without it, an edit keeps the ones that exist. */
+            shares?: components["schemas"]["Share"][];
         };
         NewTransaction: {
             /**
@@ -566,6 +609,12 @@ export interface components {
              * @description The fixed expense that it pays.
              */
             fixed_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Who paid. Only for a repayment, which needs it.
+             */
+            person_id?: string | null;
+            shares?: components["schemas"]["Share"][];
         };
         Transaction: {
             /** Format: uuid */
@@ -581,6 +630,9 @@ export interface components {
             description: string;
             /** Format: uuid */
             fixed_id: string | null;
+            /** Format: uuid */
+            person_id: string | null;
+            shares: components["schemas"]["Share"][];
             installment: null | {
                 /** Format: uuid */
                 plan_id: string;
@@ -609,6 +661,8 @@ export interface components {
             total_cents: number;
             description: string;
             count: number;
+            /** @description Of the whole purchase. Each instalment is split in the same proportions. */
+            shares?: components["schemas"]["Share"][];
             /**
              * @description Greater than 1 for a purchase already going on.
              * @default 1
@@ -631,6 +685,11 @@ export interface components {
                 date: string;
                 /** Format: int64 */
                 amount_cents: number;
+                /**
+                 * Format: int64
+                 * @description The part of other people, always positive.
+                 */
+                shared_cents: number;
                 expected: boolean;
                 cycle: components["schemas"]["Month"];
             }[];
@@ -664,6 +723,11 @@ export interface components {
              * @description The fixed expense that it seems to pay.
              */
             fixed_id: string | null;
+            /**
+             * Format: uuid
+             * @description Who was last chosen for the same store.
+             */
+            person_id: string | null;
             installment: null | components["schemas"]["Installment"];
             match: null | {
                 /** Format: uuid */
@@ -677,6 +741,9 @@ export interface components {
                 category_id: string | null;
                 /** Format: uuid */
                 fixed_id: string | null;
+                /** Format: uuid */
+                person_id: string | null;
+                shares: components["schemas"]["Share"][];
                 expected: boolean;
                 /** @description When false, ask the user. */
                 sure: boolean;
@@ -712,6 +779,9 @@ export interface components {
                 description: string;
                 /** Format: uuid */
                 fixed_id?: string | null;
+                /** Format: uuid */
+                person_id?: string | null;
+                shares?: components["schemas"]["Share"][];
                 installment?: null | components["schemas"]["Installment"];
             }[];
         };
@@ -731,6 +801,62 @@ export interface components {
             ignored: number;
             /** @description The only one of its account that can be undone. */
             latest: boolean;
+        };
+        /** @description The part of someone else. The rest is of the user. */
+        Share: {
+            /** Format: uuid */
+            person_id: string;
+            /** Format: int64 */
+            amount_cents: number;
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Of the paper of the tab. */
+            color: number;
+            closed: boolean;
+            /**
+             * Format: int64
+             * @description Until this cycle. Negative when paid in advance.
+             */
+            owed_cents: number;
+            /**
+             * Format: int64
+             * @description The part whose invoice already fell due.
+             */
+            late_cents: number;
+            /** Format: date */
+            late_since: string | null;
+            /** @description What enters the tab in each of the next cycles. */
+            next: {
+                cycle: components["schemas"]["Month"];
+                /** Format: int64 */
+                amount_cents: number;
+            }[];
+        };
+        Tab: {
+            person: components["schemas"]["Person"];
+            /** @description Until this cycle, newest first. */
+            items: {
+                /** Format: uuid */
+                transaction_id: string;
+                /** Format: date */
+                date: string;
+                description: string;
+                installment: null | {
+                    /** Format: uuid */
+                    plan_id: string;
+                    number: number;
+                    count: number;
+                };
+                /**
+                 * Format: int64
+                 * @description Negative when it was paid or refunded.
+                 */
+                amount_cents: number;
+                payment: boolean;
+            }[];
         };
         CyclePlan: {
             /** Format: int64 */
@@ -1582,6 +1708,163 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listPeople: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Everyone with a tab, and what each one owes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPerson: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            /** @description The name is in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTab: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the person consumed and paid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tab"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePerson: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    closed: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            /** @description The name is in use, or the person still owes something */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The tab has entries */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     suggestCategory: {
         parameters: {
             query: {
@@ -1608,6 +1891,11 @@ export interface operations {
                          * @description A fixed expense not paid yet in the cycle.
                          */
                         fixed_id: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Who had a part of it.
+                         */
+                        person_id: string | null;
                     };
                 };
             };

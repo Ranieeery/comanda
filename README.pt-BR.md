@@ -9,8 +9,8 @@ parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no 
 
 **Status:** em desenvolvimento. Já dá para registrar o que entra e o que sai, por
 conta e categoria, com telas para celular e computador, importar extratos do Nubank, acompanhar
-parcelas e ver quanto ainda dá para gastar no ciclo. As comandas e o uso offline vêm a seguir. Veja o
-[roadmap](docs/ROADMAP.md).
+parcelas, ver quanto ainda dá para gastar no ciclo e dividir compras em comandas. O uso offline vem a
+seguir. Veja o [roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 

@@ -100,7 +100,7 @@ export const useEndPlan = () =>
 
 /** What was last chosen for the same store. A failure only means no suggestion. */
 export const suggest = (description: string, date: string) =>
-  send(api.GET('/api/suggestion', { params: { query: { description, date } } })).catch(() => ({ category_id: null, fixed_id: null }))
+  send(api.GET('/api/suggestion', { params: { query: { description, date } } })).catch(() => ({ category_id: null, fixed_id: null, person_id: null }))
 
 export const useReviewImport = () =>
   useMutation({
@@ -141,3 +141,15 @@ export const useUpdateFixed = () =>
   useChange(({ id, ...body }: FixedInput & { id: string }) => send(api.PUT('/api/fixed/{id}', { params: { path: { id } }, body })))
 export const useEndFixed = () =>
   useChange(({ id, from }: { id: string; from: string }) => send(api.DELETE('/api/fixed/{id}', { params: { path: { id }, query: { from } } })))
+
+/** Everyone with a tab, and what each one owes. */
+export const usePeople = (today: string) =>
+  useQuery({ queryKey: ['people', today], queryFn: () => send(api.GET('/api/people', { params: { query: { today } } })) })
+export const useTab = (id: string, today: string) =>
+  useQuery({ queryKey: ['tab', id, today], queryFn: () => send(api.GET('/api/people/{id}', { params: { path: { id }, query: { today } } })) })
+export const useCreatePerson = (today: string) =>
+  useChange((name: string) => send(api.POST('/api/people', { params: { query: { today } }, body: { name } })))
+export const useUpdatePerson = (today: string) =>
+  useChange(({ id, ...body }: { id: string; name: string; closed: boolean }) =>
+    send(api.PUT('/api/people/{id}', { params: { path: { id }, query: { today } }, body })))
+export const useDeletePerson = () => useChange((id: string) => send(api.DELETE('/api/people/{id}', { params: { path: { id } } })))

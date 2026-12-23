@@ -159,6 +159,7 @@ func checkTransaction(in *store.TransactionInput) invalid {
 	bad.entry(in.Date, in.AmountCents, &in.Description)
 	if in.AmountCents != 0 {
 		bad.kind(&in.Kind, in.AmountCents)
+		bad.people(in.Kind, in.AmountCents, in.PersonID, in.Shares)
 	}
 	return bad
 }
@@ -171,12 +172,12 @@ func (bad invalid) kind(kind *string, cents int64) {
 			*kind = statement.Expense
 		}
 	case statement.Transfer:
-	case statement.Expense, statement.Income, statement.Refund:
+	case statement.Expense, statement.Income, statement.Refund, statement.Repayment:
 		if (*kind == statement.Expense) != (cents < 0) {
 			bad["kind"] = "does not agree with the sign of amount_cents"
 		}
 	default:
-		bad["kind"] = "must be expense, income, refund or transfer"
+		bad["kind"] = "must be expense, income, refund, transfer or repayment"
 	}
 }
 
@@ -212,12 +213,15 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 	case errors.Is(err, store.ErrNotFound):
 		problem(w, http.StatusNotFound, "not found")
 	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse),
-		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest), errors.Is(err, store.ErrBadClosing):
+		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest), errors.Is(err, store.ErrBadClosing),
+		errors.Is(err, store.ErrPersonInUse), errors.Is(err, store.ErrTabOpen):
 		problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrUnknownAccount):
 		invalid{"account_id": "does not exist"}.answered(w)
 	case errors.Is(err, store.ErrUnknownFixed):
 		invalid{"fixed_id": "does not exist"}.answered(w)
+	case errors.Is(err, store.ErrUnknownPerson):
+		invalid{"person_id": "does not exist"}.answered(w)
 	case errors.Is(err, store.ErrNotACard):
 		invalid{"due_day": "only for a credit card"}.answered(w)
 	case errors.Is(err, store.ErrUnknownCategory):

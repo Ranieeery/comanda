@@ -4,6 +4,7 @@ import type { Cycle, Fixed, Transaction } from '../api/client'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
 import { amount, money, typedCents } from './money'
+import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
 import { byCategory } from './summary'
 
 describe('money', () => {
@@ -49,7 +50,7 @@ describe('dates', () => {
 describe('summary', () => {
   const spend = (cents: number, category: string | null = null, kind?: Transaction['kind']): Transaction => ({
     id: '', account_id: '', category_id: category, date: '2026-12-01', amount_cents: cents, description: '',
-    kind: kind ?? (cents < 0 ? 'expense' : 'income'), fixed_id: null, installment: null, expected: false,
+    kind: kind ?? (cents < 0 ? 'expense' : 'income'), fixed_id: null, person_id: null, shares: [], installment: null, expected: false,
   })
   it('adds up each category, without what came in', () => {
     const got = byCategory([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [{ id: 'a', name: 'Mercado' }])
@@ -71,11 +72,13 @@ describe('summary', () => {
 
 describe('cycle', () => {
   const cycle = { current: true, from: '2026-11-24', to: '2026-12-24', left_cents: 50_000, plan: { income_cents: 1, save_cents: 0 } } as Cycle
-  const purchase = { cents: 10_000, count: 1, current: 1, date: '2026-12-22' }
+  const purchase = { cents: 10_000, shared: 0, count: 1, current: 1, date: '2026-12-22' }
   it('tells what is left after a purchase', () => {
     expect(leftAfter(cycle, purchase)).toBe(40_000)
     expect(leftAfter(cycle, { ...purchase, count: 3 })).toBe(50_000 - 3_334)
     expect(leftAfter(cycle, { ...purchase, count: 3, current: 2 })).toBe(50_000 - 3_333)
+    expect(leftAfter(cycle, { ...purchase, shared: 5_000, count: 3 })).toBe(50_000 - 1_667)
+    expect(leftAfter(cycle, { ...purchase, shared: 10_000 })).toBe(50_000)
     const bill = { amount_cents: 12_000, paid_cents: null } as Fixed
     expect(leftAfter(cycle, { ...purchase, fixed: bill })).toBe(52_000) // cheaper than planned
     expect(leftAfter(cycle, { ...purchase, fixed: { ...bill, paid_cents: 1 } })).toBe(40_000)
@@ -88,5 +91,32 @@ describe('cycle', () => {
   it('names the invoice by its due month', () => {
     expect(inCycle('2027-01', true, '2026-12-22')).toBe('na fatura de janeiro de 2027')
     expect(inCycle('2027-01', false, '2026-12-22')).toBe('em dezembro')
+  })
+})
+
+describe('shares', () => {
+  const people = (...ids: string[]) => ids.map((id) => ({ id }))
+  it('divides in equal parts, and the leftover is of the user', () => {
+    expect(sharesOf({ mode: 'split', people: people('a', 'b') }, 1000)).toEqual([{ person_id: 'a', amount_cents: 333 }, { person_id: 'b', amount_cents: 333 }])
+    expect(sharesOf({ mode: 'other', people: people('a') }, 1000)).toEqual([{ person_id: 'a', amount_cents: 1000 }])
+    expect(sharesOf({ mode: 'split', people: [{ id: 'a', cents: 700 }, { id: 'b' }] }, 900).map((s) => s.amount_cents)).toEqual([700, 300])
+    expect(sharesOf(mine, 1000)).toEqual([])
+  })
+  it('opens again what was recorded', () => {
+    for (const split of [mine, { mode: 'other', people: people('a') }, { mode: 'split', people: people('a', 'b') }, { mode: 'split', people: [{ id: 'a', cents: 1 }] }] as Split[]) {
+      expect(sharesOf(splitOf(sharesOf(split, 1000), 1000), 1000)).toEqual(sharesOf(split, 1000))
+    }
+  })
+  it('says what is wrong', () => {
+    expect(splitProblem(mine, 1000)).toBe('')
+    expect(splitProblem({ mode: 'split', people: [] }, 1000)).toContain('Escolha')
+    expect(splitProblem({ mode: 'split', people: [{ id: 'a', cents: 1001 }] }, 1000)).toContain('passam')
+    expect(splitProblem({ mode: 'split', people: [{ id: 'a', cents: 0 }] }, 1000)).toContain('valor')
+    expect(splitProblem({ mode: 'split', people: [{ id: 'a', cents: 1000 }] }, 1000)).toBe('')
+  })
+  it('knows the part of the user', () => {
+    const shares = [{ person_id: 'a', amount_cents: 300 }]
+    expect(ownCents({ amount_cents: -1000, shares })).toBe(-700)
+    expect(ownCents({ amount_cents: 1000, shares })).toBe(700)
   })
 })
