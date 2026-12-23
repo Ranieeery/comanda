@@ -61,13 +61,74 @@ test('something recorded offline can be given up', async ({ page, context }) => 
   await expect(page.getByRole('button', { name: /Engano/ })).toHaveCount(0)
 })
 
+test('notifications', async ({ page, context }) => {
+  await context.grantPermissions(['notifications'])
+  // The browser of the tests has no push service, so only the subscription is a stand-in.
+  await page.addInitScript(() => {
+    const encode = (size: number, first = 1) => Uint8Array.from({ length: size }, (_, i) => (i ? 1 : first)).buffer
+    // A point of the curve, so that the service accepts it.
+    const point = Uint8Array.from(atob('BCVxsr7N/eNgVRqvHtD0zTZsEc6+VV+JvLexhqUzORcxaOzi6+AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4='), (c) => c.charCodeAt(0)).buffer
+    const saved = () => sessionStorage.getItem('stand-in')
+    const make = () => ({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/e2e',
+      options: { applicationServerKey: Uint8Array.from(atob(saved()!), (c) => c.charCodeAt(0)).buffer },
+      getKey: (name: string) => (name === 'auth' ? encode(16) : point),
+      unsubscribe: async () => (sessionStorage.removeItem('stand-in'), true),
+    })
+    Object.assign(PushManager.prototype, {
+      getSubscription: async () => (saved() ? make() : null),
+      subscribe: async ({ applicationServerKey: key }: { applicationServerKey: Uint8Array }) => {
+        sessionStorage.setItem('stand-in', btoa(String.fromCharCode(...key)))
+        return make()
+      },
+    })
+  })
+  let tested = 0
+  await page.route('**/api/push/test', (route) => (tested++ ? route.fulfill({ status: 204 }) : route.abort()))
+  await signIn(page)
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await open(page, 'Ajustes')
+  const on = page.getByRole('button', { name: 'Ligar neste aparelho' })
+  const off = page.getByRole('button', { name: 'Desligar neste aparelho' })
+  await on.click()
+  await expect(page.getByText('Não consegui ligar os avisos.')).toBeVisible()
+  await expect(on).toBeEnabled()
+  await on.click()
+  await expect(off).toBeVisible()
+  await page.reload()
+  await expect(off).toBeVisible()
+  const state = async () => (await (await page.request.get('/api/push')).json()).endpoint
+  expect(await state()).toContain('/e2e')
+
+  // What the push service would deliver.
+  const cdp = await context.newCDPSession(page)
+  const registered = new Promise<string>((found) =>
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations[0] && found(registrations[0].registrationId)))
+  await cdp.send('ServiceWorker.enable')
+  const message = { title: 'Vence amanhã', body: 'Aluguel', tag: 'due', url: '/#saidas' }
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(page.url()).origin, registrationId: await registered, data: JSON.stringify(message) })
+  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}: ${n.body} ${n.data}`))
+  await expect.poll(shown).toEqual(['Vence amanhã: Aluguel /#saidas'])
+
+  await off.click()
+  await expect(on).toBeVisible()
+  expect(await state()).toBeNull()
+  await on.click()
+  await expect(off).toBeVisible()
+  await page.getByRole('button', { name: 'Sair' }).click()
+  await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
+  await signIn(page)
+  await open(page, 'Ajustes')
+  await expect(on).toBeVisible()
+})
+
 test('devices, export and deletion', async ({ page, browser }) => {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const other = await phone.newPage()
   await signIn(other)
   await signIn(page)
   await open(page, 'Ajustes')
-  await expect(page.getByText('Este aparelho')).toHaveCount(1)
+  await expect(page.getByText('Este aparelho', { exact: true })).toHaveCount(1)
   const sessions = page.getByRole('button', { name: /^Encerrar/ })
   await expect(sessions.first()).toBeVisible()
   for (let left = await sessions.count(); left > 0; left--) {

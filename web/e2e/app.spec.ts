@@ -82,7 +82,7 @@ test('a lost answer does not duplicate, and keeps what was corrected', async ({ 
   await page.getByLabel('Valor em reais').fill('2000')
   await send(page, 'Salvar alterações')
   await expect(waiting(page).getByRole('button', { name: /Farmácia .*R\$ 20,00/ })).toHaveCount(1)
-  await page.unroute('**/api/transactions')
+  await page.unrouteAll({ behavior: 'wait' }) // one more try may be on its way
   await comeBack(page)
   await expect(waiting(page)).toHaveCount(0)
   await expect(slip(page)).toHaveText('R$70,00')
@@ -208,8 +208,7 @@ test('instalments written by hand', async ({ page }) => {
     await send(page, 'Salvar alterações')
     await expect(dialog(page)).toBeHidden()
   }
-  await page.unroute('**/api/plans')
-  await page.unroute('**/api/plans/*')
+  await page.unrouteAll({ behavior: 'wait' })
   await comeBack(page)
   await expect(waiting(page)).toHaveCount(0)
 
@@ -263,7 +262,7 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   })
   await page.getByRole('button', { name: 'Importar 9 lançamentos' }).click()
   await expect(page.getByRole('alert')).toContainText('nada foi gravado pela metade')
-  await page.unroute('**/api/imports')
+  await page.unrouteAll({ behavior: 'wait' })
   await page.getByRole('button', { name: 'Importar 9 lançamentos' }).click()
 
   await expect(page.getByRole('heading', { name: 'Extrato' })).toBeVisible()

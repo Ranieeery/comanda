@@ -75,7 +75,7 @@ daqui, amigos podem ser convidados.
 
 ## Depois da v1
 
-1. Notificações push de vencimento e de comanda em atraso
+1. [x] Avisos de vencimento e de comanda em atraso
 2. Metas
 3. CSV de outros bancos
 4. Open Finance, se for gratuito

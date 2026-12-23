@@ -63,19 +63,25 @@ func (s *server) googleRoutes(mux *http.ServeMux, config GoogleLogin) {
 			Scopes:      []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 	}
-	s.access = map[string]bool{}
-	for _, email := range config.AllowedEmails {
-		s.access[string(g.accessOf(email))] = true
-	}
+	s.access = config.access()
 	mux.HandleFunc("GET "+googlePath, s.limitLogin(g.start))
 	mux.HandleFunc("GET "+googlePath+"/callback", s.limitLogin(g.callback))
 }
 
 // accessOf identifies an email without revealing it to whoever reads the database.
-func (g *googleLogin) accessOf(email string) []byte {
+func (g GoogleLogin) accessOf(email string) []byte {
 	mac := hmac.New(sha256.New, []byte(g.ClientSecret))
 	mac.Write([]byte("access:" + strings.ToLower(email)))
 	return mac.Sum(nil)
+}
+
+// access has who may be in today.
+func (g GoogleLogin) access() map[string]bool {
+	all := map[string]bool{}
+	for _, email := range g.AllowedEmails {
+		all[string(g.accessOf(email))] = true
+	}
+	return all
 }
 
 // start sends the browser to Google. The cookie ties the answer to this browser, so nobody can

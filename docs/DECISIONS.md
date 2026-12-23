@@ -121,3 +121,9 @@ pode criar a conta "Dinheiro".
 **Descartado:** Workbox e um banco de dados no navegador.
 **Por quê:** o service worker só guarda sete arquivos, e os dados cabem com folga no
 `localStorage`. A fila aceita só lançamentos novos, então não há conflito de edição a resolver.
+
+### D24. Avisos por Web Push, sem biblioteca e sem valores
+**Descartado:** e-mail, que exigiria guardar o endereço, e uma biblioteca de Web Push.
+**Por quê:** o padrão funciona no Android, no iPhone e no computador, sem custo. O Go já traz toda a
+criptografia, e o exemplo oficial da norma está nos testes. O aviso não mostra valores porque
+aparece na tela bloqueada.

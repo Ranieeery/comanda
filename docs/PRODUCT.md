@@ -119,6 +119,15 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - O app lembra a última categoria usada em cada loja e a aplica.
 - A pessoa é só sugerida, porque a mesma loja pode ser sua ou de outra pessoa.
 
+### Avisos
+
+- Cada aparelho liga os seus em Ajustes. No iPhone, só com o app instalado.
+- Um dia antes de algo sair da conta: faturas, gastos fixos e parcelas. Se o aviso da véspera
+  falhar, ele chega no dia.
+- No dia seguinte ao vencimento de uma dívida de comanda, e de novo a cada mês sem pagamento.
+- O aviso diz o que é e de quem, mas não quanto, porque aparece na tela bloqueada.
+- Encerrar a sessão de um aparelho encerra também os avisos dele.
+
 ### Seus dados
 
 - Exportar gera um JSON com tudo ou uma planilha CSV com os lançamentos.

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/Ranieeery/comanda/internal/push"
 	"github.com/Ranieeery/comanda/internal/store"
 )
 
@@ -15,6 +16,7 @@ type Options struct {
 	Google     *GoogleLogin
 	Proxy      *Proxy // nil when people reach the service directly
 	Site       fs.FS
+	Push       push.Sender
 }
 
 type server struct {
@@ -23,10 +25,11 @@ type server struct {
 	google, local bool            // which logins are on
 	access        map[string]bool // who the list of emails lets in
 	logins        loginLimit
+	push          push.Sender
 }
 
 func New(db *store.Store, opts Options) http.Handler {
-	s := &server{db: db, secure: opts.Secure, google: opts.Google != nil, local: opts.LocalLogin}
+	s := &server{db: db, secure: opts.Secure, google: opts.Google != nil, local: opts.LocalLogin, push: opts.Push}
 	mux := http.NewServeMux()
 	// Cloud Run reserves some paths that end in z, so /healthz is avoided.
 	mux.HandleFunc("GET /ready", s.ready)
@@ -42,6 +45,7 @@ func New(db *store.Store, opts Options) http.Handler {
 	s.importRoutes(mux)
 	s.budgetRoutes(mux)
 	s.peopleRoutes(mux)
+	s.pushRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		problem(w, http.StatusNotFound, "no such operation")
 	})

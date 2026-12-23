@@ -144,6 +144,20 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
   ficam no `localStorage`, sem cifra: quem os protege é o bloqueio do aparelho.
 - Sair da conta apaga os dados do aparelho. Se houver compras pendentes, o app avisa antes.
 
+## Avisos
+
+- O comando `comanda notify` roda uma vez por dia e usa as mesmas contas da tela inicial. Rodar de
+  novo no mesmo dia só alcança os aparelhos em que falhou.
+- O pacote `push` cifra a mensagem para o aparelho (RFC 8291) e a assina (RFC 8292) só com a
+  biblioteca padrão do Go. O serviço do navegador, do Google, da Apple ou da Mozilla, sabe que houve
+  um aviso, mas não lê o conteúdo.
+- Cada usuário tem a própria chave de assinatura, criada no primeiro uso. Não há nada a configurar,
+  e o navegador recusa avisos de outro usuário no mesmo aparelho.
+- O endereço de entrega vem do navegador, então só são aceitos os serviços conhecidos. Sem isso, o
+  servidor poderia ser usado para chamar endereços internos.
+- O aparelho fica preso à sessão no banco. Sair, encerrar a sessão ou sair da lista de e-mails para
+  os avisos.
+
 ## Segurança
 
 **Acesso**
@@ -170,8 +184,9 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 - As migrações rodam num comando à parte, `comanda migrate`, com a credencial do dono. O serviço
   nunca recebe essa credencial.
 - O app não inicia se o seu papel puder ignorar o Row-Level Security ou se faltar migração.
-- Login e reconhecimento da sessão acontecem antes de se saber quem é o usuário. Só duas funções
-  no banco passam pela barreira para isso: `auth_sign_in` e `auth_session`.
+- Login e reconhecimento da sessão acontecem antes de se saber quem é o usuário, e a tarefa dos
+  avisos não tem usuário. Só três funções no banco passam pela barreira para isso: `auth_sign_in`,
+  `auth_session` e `push_users`, que devolve apenas os IDs de quem ligou os avisos.
 
 **Dados**
 - O app não pede CPF, senha de banco nem número de cartão.

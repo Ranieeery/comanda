@@ -119,6 +119,53 @@ paths:
       responses:
         "204": { description: "Ended" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/push:
+    get:
+      operationId: getPush
+      summary: What the browser needs to turn the notifications on, and if they are.
+      responses:
+        "200":
+          description: The state of this session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, endpoint]
+                additionalProperties: false
+                properties:
+                  key: { type: string, format: byte, description: "Public key of the app, for the Push API." }
+                  endpoint: { type: [string, "null"], description: "Where this session gets notifications, null when they are off." }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setPush
+      summary: Send notifications to this session, until it ends.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, public_key, secret]
+              additionalProperties: false
+              properties:
+                endpoint: { type: string, maxLength: 1000, description: "Of the push service of a known browser." }
+                public_key: { type: string, format: byte, description: "The p256dh key." }
+                secret: { type: string, format: byte, description: "The auth key." }
+      responses:
+        "204": { description: "On" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: endPush
+      responses:
+        "204": { description: "Off, or already was" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/push/test:
+    post:
+      operationId: testPush
+      summary: Show a notification now. A 404 means that the device does not accept them anymore.
+      responses:
+        "204": { description: "Sent" }
+        default: { $ref: "#/components/responses/Problem" }
   /api/export:
     get:
       operationId: export

@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { shiftDay } from '../lib/dates'
 import { withPending } from '../lib/pending'
 import { clearOutbox, deliver, type Delivery, redeliver, useMissing } from '../offline/outbox'
+import { canNotify, subscribe, subscription, unsubscribe } from '../offline/push'
 import { forgetData } from '../offline/saved'
 import { type Account, api, ApiError, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewTransaction, send, type User } from './client'
 
@@ -105,6 +106,7 @@ export const useMethods = () => useQuery({ queryKey: ['methods'], queryFn: () =>
 export const useSignIn = () => useChange(() => send(api.POST('/api/auth/local')))
 /** The next person starts at the home screen. */
 const leave = () => {
+  unsubscribe().catch(() => {}) // the service already forgot this device
   location.hash = ''
   forgetUser()
 }
@@ -192,6 +194,39 @@ export const useUpdatePerson = (today: string) =>
   useChange(({ id, ...body }: { id: string; name: string; closed: boolean }) =>
     send(api.PUT('/api/people/{id}', { params: { path: { id }, query: { today } }, body })))
 export const useDeletePerson = () => useChange((id: string) => send(api.DELETE('/api/people/{id}', { params: { path: { id } } })))
+
+/** The notifications of this device. The browser may have changed the address, or the person may
+ * have signed in again: then the service needs to know it. */
+export const usePush = () =>
+  useQuery({
+    queryKey: ['push'],
+    enabled: canNotify,
+    queryFn: async () => {
+      const { key, endpoint } = await send(api.GET('/api/push'))
+      const here = Notification.permission === 'granted' ? await subscription(key) : null
+      if (here && here.endpoint !== endpoint) await send(api.PUT('/api/push', { body: here }))
+      return { key, on: !!here }
+    },
+  })
+/** Turns them on with the key, or off with null. Gives false when the browser does not allow it. */
+export const useNotices = () =>
+  useChange(async (key: string | null) => {
+    if (key === null) {
+      await send(api.DELETE('/api/push'))
+      await unsubscribe()
+      return true
+    }
+    const here = await subscribe(key)
+    if (!here) return false
+    try {
+      await send(api.PUT('/api/push', { body: here }))
+      await send(api.POST('/api/push/test'))
+    } catch (error) {
+      await unsubscribe() // the button would say that they are on
+      throw error
+    }
+    return true
+  })
 
 export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: () => send(api.GET('/api/sessions')) })
 export const useEndDevice = () => useChange((id: string) => send(api.DELETE('/api/sessions/{id}', { params: { path: { id } } })))

@@ -9,6 +9,7 @@ estão em [DECISIONS.md](DECISIONS.md).
 | Serviço `comanda` | Cloud Run, São Paulo | O app, com no máximo uma instância |
 | Job `comanda-migrate` | Cloud Run | Aplica as migrações, com a credencial do dono do banco |
 | Job `comanda-backup` | Cloud Run, todo dia às 3h30 | Copia o banco, cifra e envia ao R2 |
+| Job `comanda-notify` | Cloud Run, todo dia às 9h | Envia os avisos aos aparelhos |
 | Banco | Neon, São Paulo | PostgreSQL 18 |
 | Bucket `comanda-backups` | Cloudflare R2 | Guarda cada cópia por 90 dias, e nada pode ser apagado nos primeiros 30 |
 
@@ -45,6 +46,17 @@ gcloud run services update comanda --region southamerica-east1 --update-labels l
 
 Quem saiu da lista perde o acesso no primeiro pedido que fizer. Quem entra precisa estar também
 entre os usuários de teste do projeto no Google.
+
+## Avisos nos aparelhos
+
+O job `comanda-notify` usa a imagem, a conta de serviço e os segredos do serviço, com o comando
+`notify`. Rodar de novo no mesmo dia não repete avisos:
+
+```sh
+gcloud run jobs execute comanda-notify --region southamerica-east1 --wait
+```
+
+Numa cópia local, agende `docker compose run --rm app notify` uma vez por dia.
 
 ## Aviso de backup
 

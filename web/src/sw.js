@@ -25,3 +25,20 @@ self.addEventListener('fetch', (event) => {
   if (page && url.pathname !== '/') return
   event.respondWith(caches.match(page ? '/' : event.request, { cacheName: version }).then((saved) => saved ?? fetch(event.request)))
 })
+
+self.addEventListener('push', (event) => {
+  const { title, body, tag, url } = event.data.json()
+  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: '/icon-192.png', lang: 'pt-BR', data: url }))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = event.notification.data
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then(async ([open]) => {
+      if (!open) return self.clients.openWindow(url)
+      await open.focus()
+      return open.navigate(url)
+    }),
+  )
+})

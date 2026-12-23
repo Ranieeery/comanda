@@ -1,6 +1,7 @@
 // Command comanda serves the personal finance app.
 //
 //	comanda [serve]      runs the API and the front end
+//	comanda notify       tells what falls due tomorrow and who is late, once a day
 //	comanda migrate      applies the pending database migrations
 //	comanda healthcheck  asks a running server if it is ready
 package main
@@ -36,12 +37,14 @@ func main() {
 	switch command {
 	case "serve":
 		err = serve(ctx)
+	case "notify":
+		err = notify(ctx)
 	case "migrate":
 		err = migrate(ctx)
 	case "healthcheck": // the image has no shell or curl
 		err = healthcheck(ctx)
 	default:
-		err = errors.New("unknown command, use serve, migrate or healthcheck")
+		err = errors.New("unknown command, use serve, notify, migrate or healthcheck")
 	}
 	if err != nil {
 		slog.Error("comanda stopped", "command", command, "error", err)
@@ -63,15 +66,9 @@ func serve(ctx context.Context) error {
 	if cfg.LocalLogin {
 		slog.Warn("local login is on: whoever reaches this server is the owner")
 	}
-	options := server.Options{
-		Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin, Site: web.Files(),
-	}
-	if cfg.GoogleClientID != "" {
-		options.Google = &server.GoogleLogin{
-			ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
-			AllowedEmails: cfg.AllowedEmails, PublicURL: cfg.PublicURL, Provider: server.Google,
-		}
-	} else if !cfg.LocalLogin {
+	options := options(cfg)
+	options.Site = web.Files()
+	if options.Google == nil && !cfg.LocalLogin {
 		slog.Warn("no login is on: nobody can sign in")
 	}
 	if cfg.ProxySecret != "" {
@@ -99,6 +96,35 @@ func serve(ctx context.Context) error {
 	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer cancel()
 	return srv.Shutdown(stop)
+}
+
+// options has what both serve and notify need.
+func options(cfg config.Config) server.Options {
+	o := server.Options{Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin}
+	if cfg.GoogleClientID != "" {
+		o.Google = &server.GoogleLogin{
+			ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
+			AllowedEmails: cfg.AllowedEmails, PublicURL: cfg.PublicURL, Provider: server.Google,
+		}
+	}
+	// The push services ask for a contact, and refuse one that is not https.
+	if o.Push.Contact = "https://github.com/Ranieeery/comanda"; o.Secure {
+		o.Push.Contact = cfg.PublicURL.String()
+	}
+	return o
+}
+
+func notify(ctx context.Context) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return server.Notify(ctx, db, options(cfg), time.Now())
 }
 
 // migrate connects as the owner of the tables. The server never receives this URL.

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { ApiError, type Transaction, type User } from './api/client'
-import { cycleOf, forgetUser, isConfirmed, useAccounts, useCycle, useMe } from './api/queries'
+import { cycleOf, forgetUser, isConfirmed, useAccounts, useCycle, useMe, usePush } from './api/queries'
 import { CyclePicker } from './components/CyclePicker'
 import { Failed } from './components/Failed'
 import { OfflineNote } from './components/OfflineNote'
@@ -52,6 +52,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
   const accounts = useAccounts()
   useOutbox(user.id, readAt)
   useNewDay(now)
+  usePush()
   useEffect(() => { // back from the login that some actions ask for
     const back = sessionStorage.getItem(returnKey)
     sessionStorage.removeItem(returnKey)

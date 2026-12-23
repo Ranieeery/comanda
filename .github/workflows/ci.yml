@@ -116,4 +116,5 @@ jobs:
       - run: gcloud run jobs update comanda-migrate --image "$IMAGE" --execute-now --wait --quiet
       # The previous version keeps answering if the new one does not start.
       - run: gcloud run services update comanda --image "$IMAGE" --quiet
+      - run: gcloud run jobs update comanda-notify --image "$IMAGE" --quiet
       - run: curl -fsS --retry 5 --retry-all-errors https://comanda.raniery.dev/api/auth/methods
