@@ -27,9 +27,17 @@ func New(db *store.Store, opts Options) http.Handler {
 
 	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
 	mux.HandleFunc("POST /api/auth/logout", s.signedIn(s.logout))
+	s.ledgerRoutes(mux)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		problem(w, http.StatusNotFound, "no such operation")
+	})
 
 	// Refuses state changes started by other sites, on top of the SameSite cookie.
-	var h http.Handler = http.NewCrossOriginProtection().Handler(mux)
+	sameOrigin := http.NewCrossOriginProtection()
+	sameOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		problem(w, http.StatusForbidden, "requests from other sites are not allowed")
+	}))
+	h := sameOrigin.Handler(mux)
 	if opts.LocalLogin {
 		mux.HandleFunc("POST /api/auth/local", s.localLogin)
 		h = localOnly(h)

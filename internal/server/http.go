@@ -2,7 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"runtime/debug"
 	"time"
@@ -21,6 +24,32 @@ func write(w http.ResponseWriter, status int, contentType string, body any) {
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		slog.Warn("response was not sent", "error", err)
 	}
+}
+
+// read decodes the JSON body. When it cannot, it answers the request and returns false.
+func read(w http.ResponseWriter, r *http.Request, into any) bool {
+	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" {
+		problem(w, http.StatusUnsupportedMediaType, "send application/json")
+		return false
+	}
+	body := json.NewDecoder(r.Body)
+	body.DisallowUnknownFields()
+	err := body.Decode(into)
+	if err == nil {
+		if _, extra := body.Token(); extra != io.EOF {
+			err = errors.New("more than one JSON value")
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		problem(w, http.StatusRequestEntityTooLarge, "the request is too large")
+		return false
+	}
+	if err != nil { // its text could repeat what the user typed, so it is not sent nor logged
+		problem(w, http.StatusBadRequest, "the body is not valid JSON for this operation")
+		return false
+	}
+	return true
 }
 
 func headers(next http.Handler) http.Handler {

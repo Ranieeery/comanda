@@ -27,17 +27,21 @@ flowchart LR
 O binário Go serve a API e os arquivos do front-end. Há um deploy só, uma origem só e nenhum
 CORS. Para rodar por conta própria, bastam o app e um PostgreSQL.
 
-A API é descrita em OpenAPI, e o cliente TypeScript é gerado a partir dela.
+A API é descrita em [openapi.yaml](../api/openapi.yaml), escrito à mão. Dele saem os tipos do
+cliente TypeScript, e os testes de integração conferem cada resposta do serviço contra ele.
 
 ## Convenções de dados
 
-- **Dinheiro** é inteiro em centavos. Nunca ponto flutuante.
+- **Dinheiro** é inteiro em centavos. Nunca ponto flutuante. Saída é negativa e entrada é
+  positiva, como no OFX.
 - **Datas de compra e de fechamento** são datas de calendário, sem hora, no fuso do usuário
   (padrão `America/Sao_Paulo`).
 - **Instantes**, como criação e alteração, são gravados em UTC.
 - **Divisão com resto:** os centavos que sobram vão para a primeira parcela ou parte, e a soma
   sempre bate com o total. A importação corrige o valor se o banco dividir de outro jeito.
-- **Toda tabela com dados de usuário** tem `user_id`.
+- **Toda tabela com dados de usuário** tem `user_id`, inclusive na chave e nas referências. O
+  PostgreSQL confere referências sem aplicar o Row-Level Security, então uma referência só pelo
+  ID poderia apontar para o registro de outra pessoa.
 - **Usuário e forma de login** ficam em tabelas separadas, para aceitar outro login no futuro.
 
 ## Importação de OFX
@@ -90,7 +94,8 @@ O app nunca soma dois lançamentos sozinho. Nada é gravado antes da revisão.
 
 Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compras.
 
-- Cada compra recebe um UUID no aparelho. Reenviar a mesma compra não a duplica.
+- Cada compra recebe um UUID no aparelho. Reenviar a mesma compra não a duplica nem desfaz uma
+  edição feita depois em outro aparelho.
 - A fila é enviada quando o app abre com conexão. O desenho não depende da Background Sync API,
   que tem suporte limitado entre navegadores.
 - Compras pendentes aparecem marcadas até o servidor confirmar.

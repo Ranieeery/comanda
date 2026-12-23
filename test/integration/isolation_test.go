@@ -41,19 +41,7 @@ func TestForgottenFilterDoesNotLeak(t *testing.T) {
 		if table == "users" {
 			column = "id"
 		}
-		var total, others int
-		asUser(t, conn, ana.UserID, func(tx pgx.Tx) {
-			must(t, tx.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE `+column+` <> $1) FROM `+table,
-				ana.UserID).Scan(&total, &others))
-		})
-		if total != 1 || others != 0 {
-			t.Errorf("%s: Ana sees %d rows, %d from other users", table, total, others)
-		}
-		// The connection served Ana, and now has no user.
-		must(t, conn.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&total))
-		if total != 0 {
-			t.Errorf("%s: %d rows visible without a user", table, total)
-		}
+		seesOnlyOwnRows(t, conn, ana.UserID, table, column)
 	}
 
 	asUser(t, conn, ana.UserID, func(tx pgx.Tx) {
@@ -65,6 +53,24 @@ func TestForgottenFilterDoesNotLeak(t *testing.T) {
 	})
 	if n := count(t, db, `SELECT count(*) FROM sessions WHERE user_id = $1`, bia.UserID); n != 1 {
 		t.Errorf("Bia has %d sessions after Ana deleted hers", n)
+	}
+}
+
+// seesOnlyOwnRows reads a table where each user has rows, without a filter.
+func seesOnlyOwnRows(t *testing.T, conn *pgx.Conn, user uuid.UUID, table, column string) {
+	t.Helper()
+	var total, others int
+	asUser(t, conn, user, func(tx pgx.Tx) {
+		must(t, tx.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE `+column+` <> $1) FROM `+table,
+			user).Scan(&total, &others))
+	})
+	if total == 0 || others != 0 {
+		t.Errorf("%s: the user sees %d rows, %d from other users", table, total, others)
+	}
+	// The connection served the user, and now has none.
+	must(t, conn.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&total))
+	if total != 0 {
+		t.Errorf("%s: %d rows visible without a user", table, total)
 	}
 }
 

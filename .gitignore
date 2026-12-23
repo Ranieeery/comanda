@@ -12,6 +12,9 @@
 .env.*
 !.env.example
 
+# Dependências do front-end
+node_modules/
+
 # Backups
 *.dump
 *.age

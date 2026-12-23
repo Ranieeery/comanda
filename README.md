@@ -8,8 +8,8 @@ It follows the credit card billing cycle instead of the calendar month, knows wh
 installment plan ends, and keeps a tab (a *comanda*) for every person who bought something
 on your card.
 
-**Status:** early development. The service has users, sessions and data isolation, but no
-screens yet. See the [roadmap](docs/ROADMAP.md).
+**Status:** early development. The API already records accounts, categories and
+transactions, isolated by user, but there are no screens yet. See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 
@@ -48,6 +48,15 @@ Requires Go 1.27 and Docker. The integration tests start their own PostgreSQL.
 
 ```sh
 go test ./...
+```
+
+The API is described in [api/openapi.yaml](api/openapi.yaml). After changing that file, update
+the front-end types, with Node 26:
+
+```sh
+cd web
+npm ci
+npm run api
 ```
 
 ## Documentation

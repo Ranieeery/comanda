@@ -13,7 +13,8 @@ bater com a fatura do Nubank, centavo por centavo.
 - [x] Sessões e modo local
 - [ ] Front-end embutido
 - [ ] Login com Google e lista de e-mails
-- [ ] Contas, categorias e lançamento manual
+- [x] API de contas, categorias e lançamento manual
+- [ ] Telas de contas, categorias e lançamento manual
 - [ ] CI, deploy, alerta de orçamento e backup
 
 **Pronta quando** um lançamento feito no celular aparece no computador, um usuário não lê os
@@ -62,6 +63,7 @@ daqui, amigos podem ser convidados.
 | A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Entrega 2 |
 | O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Entrega 2 |
 | Em qual ciclo cai a compra feita no dia do fechamento? | Conferir na fatura fechada | Entrega 3 |
+| Uma compra excluída num aparelho volta se o outro a reenviar da fila offline | Guardar os IDs excluídos | Entrega 5 |
 | Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
 | Como ligar `comanda.raniery.dev` ao Cloud Run sem custo? | Verificar antes do primeiro deploy | Entrega 1 |
 

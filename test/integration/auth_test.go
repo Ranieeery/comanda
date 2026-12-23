@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -26,9 +28,12 @@ func (c *client) do(method, path string, edit ...func(*http.Request)) *http.Resp
 	for _, e := range edit {
 		e(r)
 	}
+	var sent bytes.Buffer
+	r.Body = io.NopCloser(io.TeeReader(r.Body, &sent))
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, r)
 	res := w.Result()
+	followsContract(c.t, r, sent.Bytes(), res)
 	for _, cookie := range res.Cookies() {
 		c.cookie = cookie
 		if cookie.MaxAge < 0 {

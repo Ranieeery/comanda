@@ -7,8 +7,8 @@ App de finanças pessoais que responde a uma pergunta: **quanto ainda posso gast
 Ele segue o ciclo da fatura do cartão em vez do mês do calendário, sabe quando cada
 parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no seu cartão.
 
-**Status:** início do desenvolvimento. O serviço já tem usuários, sessões e isolamento de
-dados, mas ainda não tem telas. Veja o [roadmap](docs/ROADMAP.md).
+**Status:** início do desenvolvimento. A API já registra contas, categorias
+e lançamentos, isolados por usuário, mas ainda não há telas. Veja o [roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 
@@ -46,6 +46,15 @@ Requer Go 1.27 e Docker. Os testes de integração sobem o próprio PostgreSQL.
 
 ```sh
 go test ./...
+```
+
+A API está descrita em [api/openapi.yaml](api/openapi.yaml). Depois de mudar esse arquivo,
+atualize os tipos do front-end, com Node 26:
+
+```sh
+cd web
+npm ci
+npm run api
 ```
 
 ## Documentação

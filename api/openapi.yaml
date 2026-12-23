@@ -1,0 +1,358 @@
+openapi: 3.1.0
+info:
+  title: Comanda
+  version: 1.0.0
+  description: |
+    The contract between the service and the app. The TypeScript types are generated from this
+    file, and the integration tests check every answer of the service against it.
+
+    Conventions:
+    - Money is an integer number of cents, written without a decimal point or an exponent.
+    - Dates have no time, in the YYYY-MM-DD format.
+    - Names and descriptions are a single line. Control characters are refused, and spaces
+      around the text are removed.
+    - Errors follow RFC 9457. A 422 also names each invalid field in `fields`.
+    - Every operation only reaches the data of the signed-in user. A record of someone else
+      answers 404, as if it did not exist.
+servers:
+  - url: /
+security:
+  - session: []
+
+paths:
+  /api/auth/local:
+    post:
+      operationId: signInLocally
+      summary: Sign in without a password. Exists only in a self-hosted copy.
+      security: []
+      responses:
+        "204": { description: Signed in. The session cookie is set. }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/auth/logout:
+    post:
+      operationId: signOut
+      responses:
+        "204": { description: Session ended }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/me:
+    get:
+      operationId: getMe
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/accounts:
+    get:
+      operationId: listAccounts
+      responses:
+        "200":
+          description: All accounts, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Account" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewAccount" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "409": { $ref: "#/components/responses/NameTaken" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/accounts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: renameAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "409": { $ref: "#/components/responses/NameTaken" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteAccount
+      responses:
+        "204": { description: Deleted }
+        "409":
+          description: The account has transactions
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/categories:
+    get:
+      operationId: listCategories
+      responses:
+        "200":
+          description: All categories, in alphabetical order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Category" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "409": { $ref: "#/components/responses/NameTaken" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/categories/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: renameCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "409": { $ref: "#/components/responses/NameTaken" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteCategory
+      summary: Delete a category. Its transactions stay, without a category.
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/transactions:
+    get:
+      operationId: listTransactions
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: true
+          description: Included in the answer. At most 366 days after `from`.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: The transactions of the period, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Transaction" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createTransaction
+      summary: Record a transaction. Safe to repeat with the same ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTransaction" }
+      responses:
+        "200":
+          description: This ID was already recorded. Nothing changed, and the answer is the stored one.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/transactions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: updateTransaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransactionInput" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteTransaction
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Problem" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+      description: Called `session` on http://localhost.
+
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NameTaken:
+      description: Another one already has this name, ignoring upper and lower case
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      required: [title, status, detail]
+      additionalProperties: false
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        fields:
+          type: object
+          description: What is wrong with each invalid field, by its name
+          additionalProperties: { type: string }
+
+    User:
+      type: object
+      required: [id, name, timezone]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        timezone: { type: string, examples: [America/Sao_Paulo] }
+
+    Name:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+
+    AccountKind:
+      type: string
+      enum: [checking, credit_card]
+
+    NewAccount:
+      type: object
+      required: [kind, name]
+      additionalProperties: false
+      properties:
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        name: { type: string, minLength: 1, maxLength: 60 }
+
+    Account:
+      type: object
+      required: [id, kind, name]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        name: { type: string }
+
+    Category:
+      type: object
+      required: [id, name]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    AmountCents:
+      type: integer
+      format: int64
+      minimum: -100000000000
+      maximum: 100000000000
+      not: { const: 0 }
+      description: Negative when money goes out, positive when it comes in. Never zero.
+      examples: [-4590]
+
+    TransactionInput:
+      type: object
+      required: [account_id, date, amount_cents, description]
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        category_id:
+          type: [string, "null"]
+          format: uuid
+          description: Without it, the transaction has no category.
+        date:
+          type: string
+          format: date
+          description: When the purchase was made, from 2000 to 2099.
+        amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        description: { type: string, minLength: 1, maxLength: 200 }
+
+    NewTransaction:
+      type: object
+      required: [id, account_id, date, amount_cents, description]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Chosen by the device, so that a purchase sent twice is recorded once.
+        account_id: { type: string, format: uuid }
+        category_id: { type: [string, "null"], format: uuid }
+        date: { type: string, format: date }
+        amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        description: { type: string, minLength: 1, maxLength: 200 }
+
+    Transaction:
+      type: object
+      required: [id, account_id, category_id, date, amount_cents, description]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        category_id: { type: [string, "null"], format: uuid }
+        date: { type: string, format: date }
+        amount_cents: { $ref: "#/components/schemas/AmountCents" }
+        description: { type: string }

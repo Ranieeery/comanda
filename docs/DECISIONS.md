@@ -83,3 +83,8 @@ O banco é a segunda barreira.
 **Por quê:** a segurança não depende de esconder o código. A licença exclui garantia e
 responsabilidade sobre o software, mas não sobre os dados de amigos na instância do autor. Por
 isso, convites só depois da entrega 5.
+
+### D17. O contrato da API vem antes do código
+**Descartado:** gerar o servidor a partir do contrato, ou o contrato a partir do servidor.
+**Por quê:** um arquivo só descreve a API para os dois lados. Os testes acusam qualquer resposta
+fora dele, sem código gerado no serviço.
