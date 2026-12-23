@@ -1,0 +1,11 @@
+{
+  // npx wrangler deploy, inside this folder. The secret is set once: npx wrangler secret put PROXY_SECRET
+  "name": "comanda",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "comanda.raniery.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "vars": { "ORIGIN_HOST": "comanda-1032161359540.southamerica-east1.run.app" }
+}
