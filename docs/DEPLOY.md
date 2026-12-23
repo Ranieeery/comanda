@@ -17,17 +17,27 @@ gratuita é de 6 versões ativas. Ao trocar um segredo, destrua a versão antiga
 
 ## Publicar uma versão
 
+Cada envio ao `main` é publicado sozinho quando o CI passa. O GitHub não guarda senha do Google:
+ele prova qual é o repositório e o branch, e o Google só aceita o `main` deste. O passo `deploy`
+de [ci.yml](../.github/workflows/ci.yml) mostra os comandos.
+
+A migração vem antes do serviço, então ela precisa funcionar também com a versão anterior do app.
+Se a versão nova não iniciar, a anterior continua no ar. Para voltar a uma versão:
+
 ```sh
-IMG=southamerica-east1-docker.pkg.dev/comanda-518601/comanda/comanda:$(git rev-parse --short HEAD)
-docker build -t $IMG . && docker push $IMG
-gcloud run jobs update comanda-migrate --image $IMG --region southamerica-east1 --execute-now --wait
-gcloud run deploy comanda --image $IMG --region southamerica-east1
+gcloud run revisions list --service comanda --region southamerica-east1
+gcloud run services update-traffic comanda --region southamerica-east1 --to-revisions REVISAO=100
 ```
 
-A migração vem antes, porque o serviço não inicia com o banco desatualizado. Por isso, uma
-migração precisa funcionar também com a versão anterior do app.
+Depois disso, os próximos envios não recebem acessos até você rodar o último comando com
+`--to-latest`.
 
 O Worker muda pouco: `npx wrangler deploy`, dentro de `deploy`.
+
+## Aviso de backup
+
+O Google Cloud manda um e-mail ao dono se passar 25 horas sem uma cópia bem-sucedida, seja por
+falha da tarefa ou do agendador.
 
 ## Restaurar um backup
 

@@ -89,3 +89,31 @@ jobs:
         with:
           fetch-depth: 0 # the whole history
       - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:latest git /repo --redact --no-banner
+
+  # GitHub proves to Google which repository and branch this is, so there is no password here.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [unit, integration, web, e2e, backup, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: production # one at a time, without cancelling a migration halfway
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: southamerica-east1-docker.pkg.dev/comanda-518601/comanda/comanda:${{ github.sha }}
+      CLOUDSDK_RUN_REGION: southamerica-east1
+      CLOUDSDK_CORE_PROJECT: comanda-518601
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/1032161359540/locations/global/workloadIdentityPools/github/providers/comanda
+          service_account: comanda-deploy@comanda-518601.iam.gserviceaccount.com
+      - run: gcloud auth configure-docker southamerica-east1-docker.pkg.dev --quiet
+      - run: docker build -t "$IMAGE" . && docker push "$IMAGE"
+      # Before the service, which does not start with an outdated database.
+      - run: gcloud run jobs update comanda-migrate --image "$IMAGE" --execute-now --wait --quiet
+      # The previous version keeps answering if the new one does not start.
+      - run: gcloud run services update comanda --image "$IMAGE" --quiet
+      - run: curl -fsS --retry 5 --retry-all-errors https://comanda.raniery.dev/api/auth/methods
