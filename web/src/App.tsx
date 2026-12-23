@@ -82,7 +82,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
       <main tabIndex={-1}>
         <OfflineNote since={seen.dataUpdatedAt} timezone={user.timezone} now={now} />
         {screen === 'inicio' && <Home {...shared} notify={setToast} />}
-        {screen === 'extrato' && <Statement {...shared} />}
+        {screen === 'extrato' && <Statement key={id} {...shared} category={id} />}
         {screen === 'plano' && <Budget now={now} notify={setToast} />}
         {screen === 'saidas' && <Outflows now={now} />}
         {screen === 'ciclos' && (

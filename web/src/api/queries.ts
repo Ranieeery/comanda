@@ -89,6 +89,14 @@ export const useTransactions = (cycle?: string) =>
     queryFn: () => send(api.GET('/api/transactions', { params: { query: { cycle } } })),
   })
 
+/** What happened in the last year, to search in it. */
+export const useLastYear = (today: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['search'],
+    enabled,
+    queryFn: () => send(api.GET('/api/transactions', { params: { query: { from: shiftDay(today, -365), to: today } } })),
+  })
+
 /** Almost everything depends on everything else: a purchase changes the cycle, the card and the
  * instalments. Only what is on the screen is read again at once. */
 function useChange<In, Out>(change: (input: In) => Promise<Out>) {

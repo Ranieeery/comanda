@@ -104,10 +104,17 @@ main { max-width: 560px; margin: 0 auto; padding: calc(12px + env(safe-area-inse
 .buttons { margin-top: 16px; }
 .row small.tag, small.tag { display: table; margin-top: 4px; padding: 1px 7px; border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 14px; }
 .big-line { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+.search { margin: 4px 0 16px; }
+.found { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.card-row .link { display: block; margin-left: auto; font-size: 14px; }
 .hint { padding-block: 4px; margin-block: -4px; }
 
 /* The same list, out of the slip */
 .items.plain { --on-paper: var(--ink); margin: 0; padding: 0; border: 0; }
+.items.plain li { min-height: 44px; }
+.items.plain a { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 44px; }
+.items.plain a > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.items.plain a:hover > :first-child { text-decoration: underline; text-underline-offset: 3px; }
 
 .card-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 7px 4px; }
 .paid { padding: 8px 0; }

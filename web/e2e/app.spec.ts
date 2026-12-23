@@ -389,6 +389,58 @@ test('how much can still be spent', async ({ page }) => {
   await expect(page.locator('.row').filter({ hasText: 'Aluguel' })).toHaveCount(1) // the one of this cycle is paid
 })
 
+test('compares the invoice with the one of the bank', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const card = (await (await page.request.get('/api/accounts')).json()).find((a: { kind: string }) => a.kind === 'credit_card')
+  const id = crypto.randomUUID()
+  await page.request.post('/api/transactions', { data: { id, account_id: card.id, date: '2026-12-20', amount_cents: -500000, description: 'Geladeira' } })
+  await page.reload()
+  const row = page.locator('.card-row').filter({ hasText: 'Fatura até agora' })
+  await expect(row.locator('b')).toHaveText(/^R\$\s4\./) // and not the last number that the device had
+  const cents = Number((await row.locator('b').textContent())!.replace(/\D/g, ''))
+  await row.getByRole('button', { name: 'Conferir' }).click()
+  const bank = page.getByLabel('Total no app do banco')
+  await bank.fill(String(cents))
+  await send(page, 'Conferir')
+  await expect(dialog(page).getByRole('status')).toHaveText('Bate, centavo por centavo.')
+  await bank.fill(String(cents - 1))
+  await expect(dialog(page).getByRole('status')).toBeEmpty()
+  await send(page, 'Conferir')
+  await expect(dialog(page).getByRole('status')).toContainText('Há R$ 0,01 a mais no Comanda.Nenhum lançamento sozinho')
+  await page.keyboard.press('Escape')
+  const more = { id: crypto.randomUUID(), account_id: card.id, date: '2026-12-25', amount_cents: -7777, description: 'Ceia' }
+  await page.request.post('/api/transactions', { data: more })
+  await page.reload()
+  await row.getByRole('button', { name: 'Conferir' }).click()
+  await bank.fill(String(cents + 7777))
+  await bank.press('Enter')
+  await expect(dialog(page).getByRole('status')).toContainText('Ceia, de 25 de dezembro, tem esse valor e está na fatura seguinte.')
+  await page.request.delete(`/api/transactions/${id}`)
+  await page.request.delete(`/api/transactions/${more.id}`)
+})
+
+test('finds what was spent', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const slice = page.locator('.items.plain').getByRole('link').first()
+  const cents = await slice.locator('b').textContent()
+  await slice.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Extrato' })).toBeVisible()
+  await expect(page.locator('.found')).toContainText(`sua parte dos gastos é ${cents}`)
+  await page.getByRole('link', { name: 'Ver tudo' }).click()
+  await expect(page.locator('.found')).toHaveCount(0)
+
+  await page.getByLabel('Buscar nos últimos 12 meses').fill('cafe prosa')
+  await expect(page.locator('.found')).toContainText('2 lançamentos')
+  await expect(page.locator('.row')).toHaveCount(2)
+  await expect(page.locator('.month')).toHaveCount(0)
+  await page.getByLabel('Buscar nos últimos 12 meses').fill('nada disso')
+  await expect(page.locator('.found')).toHaveText('nada encontrado')
+  await page.getByLabel('Buscar nos últimos 12 meses').fill('')
+  await expect(page.locator('.month')).toBeVisible()
+})
+
 test('the statement can pay a fixed expense', async ({ page }) => {
   await page.clock.setFixedTime('2026-12-22T15:00:00Z')
   await signIn(page)

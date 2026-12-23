@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Cycle, Fixed, Transaction } from '../api/client'
+import { explainGap } from './check'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
 import { amount, money, typedCents } from './money'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
-import { byCategory, spentIn } from './summary'
+import { byCategory, matching, noCategory, spentIn } from './summary'
 
 describe('money', () => {
   it('formats cents', () => {
@@ -36,6 +37,7 @@ describe('dates', () => {
     expect(dayTitle('2026-12-22', '2026-12-22')).toBe('Hoje, 22 de dezembro')
     expect(dayTitle('2026-12-21', '2026-12-22')).toBe('Segunda, 21 de dezembro')
     expect(dayTitle('2026-12-19', '2026-12-22')).toBe('Sábado, 19 de dezembro')
+    expect(dayTitle('2025-12-23', '2026-12-22')).toBe('Terça, 23 de dezembro de 2025')
     expect(monthName('2026-12', '2026-12-22')).toBe('dezembro')
     expect(monthName('2025-12', '2026-12-22')).toBe('dezembro de 2025')
     expect(shortMonth('2027-02')).toBe('fev')
@@ -54,12 +56,12 @@ describe('summary', () => {
   })
   it('adds up each category, without what came in', () => {
     const got = byCategory([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [{ id: 'a', name: 'Mercado' }])
-    expect(got).toEqual([{ name: 'Sem categoria', cents: 310 }, { name: 'Mercado', cents: 150 }])
+    expect(got).toEqual([{ id: noCategory, name: 'Sem categoria', cents: 310 }, { id: 'a', name: 'Mercado', cents: 150 }])
   })
   it('subtracts refunds and leaves transfers out', () => {
     const got = byCategory([spend(-1000, 'a'), spend(300, 'a', 'refund'), spend(-5000, null, 'transfer'), spend(5000, null, 'transfer'), spend(200, 'b', 'refund')],
       [{ id: 'a', name: 'Mercado' }, { id: 'b', name: 'Lazer' }])
-    expect(got).toEqual([{ name: 'Mercado', cents: 700 }])
+    expect(got).toEqual([{ id: 'a', name: 'Mercado', cents: 700 }])
   })
   it('separates the card from the account, with the part of other people', () => {
     const on = (account_id: string, t: Transaction, shared = 0) => ({ ...t, account_id, shares: shared ? [{ person_id: 'p', amount_cents: shared }] : [] })
@@ -73,6 +75,44 @@ describe('summary', () => {
     expect(slices).toHaveLength(6)
     expect(slices.at(-1)).toEqual({ name: 'Outras', cents: 3 })
     expect(slices.reduce((sum, s) => sum + s.cents, 0)).toBe(28)
+  })
+})
+
+describe('search', () => {
+  const t = (description: string) => ({ description }) as Transaction
+  it('looks for every word, without the accents', () => {
+    const all = [t('Pão de Açúcar'), t('Padaria'), t('Acucareiro')]
+    expect(matching(all, ' ACUCAR  pao', () => []).map((x) => x.description)).toEqual(['Pão de Açúcar'])
+    expect(matching(all, 'merc', (x) => [x.description === 'Padaria' ? 'Mercado' : undefined]).map((x) => x.description)).toEqual(['Padaria'])
+  })
+})
+
+describe('the invoice of the bank', () => {
+  const t = (date: string, amount_cents: number, description: string, more: Partial<Transaction> = {}) =>
+    ({ date, amount_cents, description, kind: amount_cents < 0 ? 'expense' : 'refund', expected: false, ...more }) as Transaction
+  const explain = (missing: number, around: { before?: Transaction[]; here?: Transaction[]; after?: Transaction[] }) =>
+    explainGap(missing, { before: [], here: [], after: [], from: '2026-11-24', closes: '2026-12-25', ...around }, '2026-12-26')
+  it('has nothing to explain when it is the same', () => {
+    expect(explain(0, { here: [t('2026-12-01', -100, 'Loja')] })).toEqual([])
+  })
+  it('may have what the app put in another one', () => {
+    const after = [t('2026-12-25', -1000, 'Mercado'), t('2026-12-25', -500, 'Padaria'), t('2027-01-10', -1500, 'Longe'), t('2026-12-26', -1500, 'Pix', { kind: 'transfer' })]
+    expect(explain(1500, { after })).toEqual([expect.stringMatching(/^As compras de 25 de dezembro somam .* fatura seguinte/)])
+    expect(explain(1000, { after })).toEqual([expect.stringMatching(/^Mercado, de 25 de dezembro, .* fatura seguinte/)])
+    expect(explain(700, { before: [t('2026-11-23', -700, 'Posto'), t('2026-11-01', -700, 'Longe')] })).toEqual([expect.stringMatching(/^Posto, .* fatura anterior/)])
+  })
+  it('may not have something that the app has', () => {
+    expect(explain(-900, { here: [t('2026-12-05', -900, 'Curso', { expected: true })] })).toEqual([expect.stringMatching(/^Curso, .* só uma previsão/)])
+    expect(explain(300, { here: [t('2026-12-05', 300, 'Estorno')] })).toEqual([expect.stringMatching(/^Estorno, .*Pode não estar/)])
+    expect(explain(-1500, { here: [t('2026-11-24', -1000, 'A'), t('2026-11-24', -500, 'B')] })).toEqual([expect.stringMatching(/fatura anterior/)])
+    expect(explain(-1500, { here: [t('2026-12-24', -1000, 'A', { expected: true }), t('2026-12-20', -500, 'B', { expected: true })] })).toEqual([expect.stringMatching(/^As parcelas previstas/)])
+  })
+  it('sees what was recorded twice, or with the wrong sign', () => {
+    expect(explain(-500, { here: [t('2026-12-05', -500, 'Café'), t('2026-12-07', -500, 'Cafeteria')] })).toEqual([expect.stringMatching(/^Há dois lançamentos desse valor: Café, .* e Cafeteria, /)])
+    expect(explain(-500, { here: [t('2026-12-01', -500, 'Café'), t('2026-12-20', -500, 'Café')] })).toHaveLength(2)
+    const fare = t('2026-12-25', -500, 'Metrô')
+    expect(explain(500, { after: [fare, fare] })).toHaveLength(1)
+    expect(explain(-400, { here: [t('2026-12-01', -200, 'Loja')] })).toEqual([expect.stringMatching(/sinal trocado/)])
   })
 })
 

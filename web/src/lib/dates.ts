@@ -64,8 +64,8 @@ export function moment(at: Date, timeZone: string, now: string) {
   return `${day === now ? 'hoje' : shortDay(day, now)}, ${time}`
 }
 
-/** "Hoje, 22 de dezembro" or "Segunda, 21 de dezembro". */
+/** "Hoje, 22 de dezembro", "Segunda, 21 de dezembro", or with the year when it is not the current one. */
 export function dayTitle(day: string, now: string) {
   const name = weekday(day).replace('-feira', '')
-  return `${day === now ? 'Hoje' : name[0]!.toUpperCase() + name.slice(1)}, ${dayAndMonth(day)}`
+  return `${day === now ? 'Hoje' : name[0]!.toUpperCase() + name.slice(1)}, ${dayName(day, now)}`
 }

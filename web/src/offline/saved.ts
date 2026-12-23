@@ -26,7 +26,7 @@ export function keepData(client: QueryClient, forget: () => void) {
     if (!client.getQueryData(['me'])) return // forgetData already removed it
     const state = dehydrate(client, {
       shouldDehydrateMutation: () => false,
-      shouldDehydrateQuery: (q) => q.state.data !== undefined && q.queryKey[0] !== 'methods',
+      shouldDehydrateQuery: (q) => q.state.data !== undefined && !['methods', 'search'].includes(q.queryKey[0] as string),
     })
     try {
       localStorage.setItem(key, JSON.stringify({ api: __API__, state }))

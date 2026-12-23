@@ -11,7 +11,8 @@ export function Notices({ notify }: { notify: (message: ToastMessage) => void })
   const push = usePush()
   const change = useNotices()
   const { way } = useInstall()
-  const [refused, setRefused] = useState(canNotify && Notification.permission === 'denied')
+  const [refused, setRefused] = useState(false)
+  const blocked = canNotify && Notification.permission === 'denied'
   const on = !!push.data?.on
 
   function toggle() {
@@ -34,7 +35,7 @@ export function Notices({ notify }: { notify: (message: ToastMessage) => void })
         <p className="soft">{way === 'ios' ? 'No iPhone, instale o app primeiro e ligue os avisos por lá.' : 'Este navegador não recebe avisos.'}</p>
       )}
       {canNotify && push.isError && !push.data && <Failed retry={push.refetch} />}
-      {refused && <p className="late" role="alert">O navegador bloqueou os avisos. Libere as notificações nas permissões deste site e tente de novo.</p>}
+      {(refused || blocked) && <p className="late" role={refused ? 'alert' : undefined}>O navegador bloqueou os avisos. Libere as notificações nas permissões deste site e tente de novo.</p>}
       {canNotify && push.data && (
         <button className="btn quiet" disabled={change.isPending} onClick={toggle}>
           {on ? 'Desligar neste aparelho' : 'Ligar neste aparelho'}

@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useState } from 'react'
 import type { Account, Card, Cycle, Transaction } from '../api/client'
 import { useAccounts, useCategories, type useCycle, useMe, usePeople, usePlans, useTransactions } from '../api/queries'
 import { BudgetDialog } from '../components/BudgetDialog'
+import { CheckDialog } from '../components/CheckDialog'
 import { Failed } from '../components/Failed'
 import { NameDialog } from '../components/NameDialog'
 import { Icon } from '../components/icons'
@@ -88,15 +89,18 @@ export function Home({ seen, picker, now, edit, go, notify }: CycleScreen) {
                   <h2>Por categoria</h2>
                 </div>
                 <ul className="items plain">
-                  {slices.map((s) => (
-                    <li key={s.name}>
-                      <span>{s.name}</span>
-                      <span className="bar">
-                        <i style={{ width: `${(s.cents / total) * 100}%` }} />
-                      </span>
-                      <b>{money(s.cents)}</b>
-                    </li>
-                  ))}
+                  {slices.map((s) => {
+                    const row = (
+                      <>
+                        <span>{s.name}</span>
+                        <span className="bar">
+                          <i style={{ width: `${(s.cents / total) * 100}%` }} />
+                        </span>
+                        <b>{money(s.cents)}</b>
+                      </>
+                    )
+                    return <li key={s.name}>{s.id ? <a href={`#extrato/${s.id}`}>{row}</a> : row}</li>
+                  })}
                 </ul>
               </section>
             )}
@@ -122,13 +126,15 @@ type PaidProps = { cycle: Cycle; accounts: Account[]; transactions: Transaction[
 /** How much of the cycle is in the invoice, how much left the accounts, and the free limit. */
 function Paid({ cycle, accounts, transactions, now, edit }: PaidProps) {
   const cards = accounts.filter((a) => a.kind === 'credit_card')
+  const [checking, setChecking] = useState<Account | null>(null)
+  const invoice = (account: Account) => cycle.cards.find((c) => c.account_id === account.id)?.invoice_cents ?? spentIn(transactions, [account]).cents
   const direct = spentIn(transactions, accounts.filter((a) => a.kind !== 'credit_card'))
   const name = cycle.current ? 'Fatura até agora' : cycle.to < now ? 'Fatura' : 'Fatura prevista'
   return (
     <div className="paid">
       {cards.map((account) => {
         const card = cycle.cards.find((c) => c.account_id === account.id)
-        const { cents, shared } = spentIn(transactions, [account])
+        const { shared } = spentIn(transactions, [account])
         const notes = [
           card && account.due_day && `fecha em ${dayName(card.closes, now)}`,
           shared > 0 && `inclui ${money(shared)} de outras pessoas`,
@@ -140,7 +146,12 @@ function Paid({ cycle, accounts, transactions, now, edit }: PaidProps) {
                 {name}{cards.length > 1 && `, ${account.name}`}
                 {notes.length > 0 && <small>{notes.join(', ')}</small>}
               </p>
-              <b>{money(card?.invoice_cents ?? cents)}</b>
+              <p>
+                <b>{money(invoice(account))}</b>
+                {(cycle.current || cycle.to < now) && invoice(account) > 0 && (
+                  <button className="link" onClick={() => setChecking(account)}>Conferir<span className="sr"> a fatura{cards.length > 1 && `, ${account.name}`}</span></button>
+                )}
+              </p>
             </div>
             {card && <FreeLimit card={card} cycle={cycle} account={account} several={cards.length > 1} edit={edit} />}
           </Fragment>
@@ -155,6 +166,7 @@ function Paid({ cycle, accounts, transactions, now, edit }: PaidProps) {
           <b>{money(direct.cents)}</b>
         </div>
       )}
+      {checking && <CheckDialog cycle={cycle} account={checking} cents={invoice(checking)} now={now} close={() => setChecking(null)} />}
     </div>
   )
 }

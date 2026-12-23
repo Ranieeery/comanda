@@ -76,6 +76,13 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
   Um pagamento feito antes do fechamento não é descontado.
 - Para uma compra no crédito, vale o menor entre "posso gastar" e "limite livre".
 
+### Conferir a fatura
+
+- O usuário digita o total que o banco mostra, e o app diz se bate até o centavo. Nada é gravado.
+- Se não bate, o app procura o que sozinho explica a diferença: compra perto do fechamento que o banco
+  pôs em outra fatura, lançamento repetido, parcela só prevista ou sinal trocado.
+- São pistas, não correções. O app não muda nenhum lançamento.
+
 ### Parcelas
 
 - O usuário informa o total e o número de parcelas, e o app cria as futuras.
@@ -117,6 +124,7 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 ### Categorias
 
 - O app lembra a última categoria usada em cada loja e a aplica.
+- Tocar em uma categoria mostra os gastos dela no ciclo. A busca do extrato olha os últimos 12 meses.
 - A pessoa é só sugerida, porque a mesma loja pode ser sua ou de outra pessoa.
 
 ### Avisos
