@@ -5,7 +5,10 @@ export default {
     // Only the host changes. Building the address from the path would let "//evil.example" pick
     // where the secret goes.
     const url = new URL(request.url)
-    url.protocol = 'https:'
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:'
+      return Response.redirect(url.href, 308)
+    }
     url.host = env.ORIGIN_HOST
     if (url.pathname === '/ready' || url.pathname === '/health') {
       return new Response(null, { status: 404 }) // would keep the database awake

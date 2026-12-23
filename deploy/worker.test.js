@@ -40,3 +40,10 @@ test('does not wake up the database for strangers', async () => {
   assert.equal(answer.status, 404)
   assert.equal(sent.length, 0)
 })
+
+test('moves to HTTPS before anything else', async () => {
+  const answer = await worker.fetch(new Request('http://comanda.example.com/api/me?a=1'), env)
+  assert.equal(answer.status, 308)
+  assert.equal(answer.headers.get('Location'), 'https://comanda.example.com/api/me?a=1')
+  assert.equal(sent.length, 0)
+})
