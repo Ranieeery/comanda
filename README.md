@@ -44,6 +44,11 @@ Then open <http://localhost:8090>.
 This copy has no password and answers only on your machine. Do not open its port to the
 network.
 
+### Login with Google
+
+Optional on your own machine. Copy `.env.example` to `.env`, fill it in as the file explains, and
+start the app again. Git ignores `.env`.
+
 ## Tests
 
 Requires Go 1.27 and Docker. The integration tests start their own PostgreSQL.

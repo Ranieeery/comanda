@@ -107,6 +107,9 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 **Acesso**
 - Login com Google, restrito a uma lista de e-mails guardada em secret. O usuário é
   identificado pelo `sub` do Google, não pelo e-mail.
+- O login usa o fluxo de código com PKCE, `state` e `nonce`, presos ao navegador por um cookie de
+  10 minutos. O e-mail precisa estar verificado e é conferido a cada login, sem ser gravado. Se a
+  conta do Google não tiver nome, o e-mail aparece no lugar dele.
 - Sessão opaca no banco, só com o hash do token, em cookie `HttpOnly`, `Secure` e `SameSite`.
 - Tela de sessões ativas, com opção de encerrar cada uma.
 - Exportar ou excluir dados exige novo login.

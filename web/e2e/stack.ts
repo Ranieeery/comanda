@@ -5,7 +5,7 @@ export const url = 'http://localhost:8091'
 const compose = (...args: string[]) =>
   execFileSync('docker', ['compose', '-p', 'comanda-e2e', ...args], {
     cwd: '..',
-    env: { ...process.env, COMANDA_PORT: '8091', COMANDA_DB_PORT: '5435' },
+    env: { ...process.env, COMANDA_PORT: '8091', COMANDA_DB_PORT: '5435', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', ALLOWED_EMAILS: '' },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
 

@@ -63,12 +63,20 @@ func serve(ctx context.Context) error {
 	if cfg.LocalLogin {
 		slog.Warn("local login is on: whoever reaches this server is the owner")
 	}
+	options := server.Options{
+		Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin, Site: web.Files(),
+	}
+	if cfg.GoogleClientID != "" {
+		options.Google = &server.GoogleLogin{
+			ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
+			AllowedEmails: cfg.AllowedEmails, PublicURL: cfg.PublicURL, Provider: server.Google,
+		}
+	} else if !cfg.LocalLogin {
+		slog.Warn("no login is on: nobody can sign in")
+	}
 	srv := &http.Server{
-		Addr: cfg.Addr,
-		Handler: server.New(db, server.Options{
-			Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin,
-			Site: web.Files(),
-		}),
+		Addr:              cfg.Addr,
+		Handler:           server.New(db, options),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

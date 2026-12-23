@@ -12,7 +12,8 @@ bater com a fatura do Nubank, centavo por centavo.
 - [x] Isolamento por usuário no código e no banco
 - [x] Sessões e modo local
 - [x] Front-end embutido
-- [ ] Login com Google e lista de e-mails
+- [x] Login com Google e lista de e-mails
+- [ ] Limite de requisições no login
 - [x] API de contas, categorias e lançamento manual
 - [x] Telas de contas, categorias e lançamento manual
 - [ ] CI, deploy, alerta de orçamento e backup
@@ -53,6 +54,7 @@ mostra as parcelas futuras e quando cada uma acaba.
 - [ ] Últimos dados e lançamento de compras sem conexão
 - [ ] Exportação e exclusão da conta
 - [ ] Sessões ativas e novo login para ações sensíveis
+- [ ] Tirar alguém da lista de e-mails encerra as sessões dessa pessoa
 
 **Pronta quando** uma compra lançada em modo avião chega ao servidor uma única vez. A partir
 daqui, amigos podem ser convidados.

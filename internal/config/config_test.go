@@ -85,3 +85,51 @@ func TestPublicURLNeedsHTTPS(t *testing.T) {
 		t.Error("accepted sessions over plain HTTP")
 	}
 }
+
+func TestGoogleLogin(t *testing.T) {
+	for _, c := range []struct {
+		id, secret, emails string
+		allowed            int
+		ok                 bool
+	}{
+		{"", "", "", 0, true},
+		{"id", "secret", " Ana@Example.com, bia@example.com ,", 2, true},
+		{"id", "secret", "", 0, false}, // would let nobody in, or everybody by mistake
+		{"id", "", "ana@example.com", 0, false},
+		{"", "", "ana@example.com", 0, false},
+		{"id", "secret", "example.com", 0, false},
+		{"id", "secret", "ana@example.com bia@example.com", 0, false},
+	} {
+		t.Setenv("DATABASE_URL", "postgres://localhost/comanda")
+		t.Setenv("GOOGLE_CLIENT_ID", c.id)
+		t.Setenv("GOOGLE_CLIENT_SECRET", c.secret)
+		t.Setenv("ALLOWED_EMAILS", c.emails)
+		got, err := Load()
+		if (err == nil) != c.ok || (c.ok && len(got.AllowedEmails) != c.allowed) {
+			t.Errorf("%+v: %v, %v", c, got.AllowedEmails, err)
+		}
+		if c.allowed > 0 && got.AllowedEmails[0] != "ana@example.com" {
+			t.Errorf("emails are not normalized: %v", got.AllowedEmails)
+		}
+	}
+}
+
+func TestPublicURLIsWrittenAsBrowsersSendIt(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/comanda")
+	for in, want := range map[string]string{
+		"https://Comanda.Example.com:443/": "https://comanda.example.com",
+		"https://comanda.example.com:8443": "https://comanda.example.com:8443",
+		"http://localhost:80":              "http://localhost",
+		"https://example.com/app":          "",
+		"https://me@example.com":           "",
+	} {
+		t.Setenv("PUBLIC_URL", in)
+		c, err := Load()
+		if want == "" && err == nil {
+			t.Errorf("%s was accepted", in)
+		}
+		if want != "" && (err != nil || c.PublicURL.String() != want) {
+			t.Errorf("%s became %v, %v", in, c.PublicURL, err)
+		}
+	}
+}

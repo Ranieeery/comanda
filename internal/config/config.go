@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -15,6 +16,10 @@ type Config struct {
 	Addr        string
 	PublicURL   *url.URL // what the browser opens
 	LocalLogin  bool     // anyone who reaches the server is the owner
+
+	// Google login is off when the three are empty.
+	GoogleClientID, GoogleClientSecret string
+	AllowedEmails                      []string // in lower case
 }
 
 // Load reads the environment and reports every invalid setting at once.
@@ -24,6 +29,22 @@ func Load() (Config, error) {
 		DatabaseURL: l.required("DATABASE_URL"),
 		Addr:        Addr(),
 		LocalLogin:  l.boolean("LOCAL_LOGIN"),
+
+		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
+	}
+	for email := range strings.SplitSeq(strings.ToLower(os.Getenv("ALLOWED_EMAILS")), ",") {
+		if email = strings.TrimSpace(email); email == "" {
+			continue
+		}
+		if name, domain, ok := strings.Cut(email, "@"); !ok || name == "" || domain == "" || strings.ContainsAny(domain, "@ ") {
+			l.fail("ALLOWED_EMAILS must be a list such as ana@example.com,bia@example.com")
+			break
+		}
+		c.AllowedEmails = append(c.AllowedEmails, email)
+	}
+	if id, secret, emails := c.GoogleClientID != "", c.GoogleClientSecret != "", len(c.AllowedEmails) > 0; id != secret || id != emails {
+		l.fail("Google login needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and ALLOWED_EMAILS together")
 	}
 	host, _, err := net.SplitHostPort(c.Addr)
 	if err != nil {
@@ -39,6 +60,8 @@ func Load() (Config, error) {
 	switch {
 	case err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"):
 		l.fail("PUBLIC_URL must be a URL such as https://comanda.example.com")
+	case strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil:
+		l.fail("PUBLIC_URL must have only the address, such as https://comanda.example.com")
 	case u.Scheme == "http" && !IsLocal(u.Hostname()):
 		l.fail("PUBLIC_URL must use https outside this machine")
 	case c.LocalLogin && !IsLocal(u.Hostname()):
@@ -51,6 +74,13 @@ func Load() (Config, error) {
 	// keeps the network out. The server cannot see that mapping, so someone has to vouch for it.
 	if c.LocalLogin && !IsLocal(host) && !l.boolean("LOCAL_LOGIN_PORT_IS_PRIVATE") {
 		l.fail("LOCAL_LOGIN has no password and ADDR is open to the network: listen on 127.0.0.1")
+	}
+	if u != nil { // written as browsers send it, because the login compares the two
+		u.Path = ""
+		u.Host = strings.ToLower(u.Host)
+		if port := u.Port(); (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+			u.Host = strings.TrimSuffix(u.Host, ":"+port)
+		}
 	}
 	c.PublicURL = u
 	return c, errors.Join(l.errs...)

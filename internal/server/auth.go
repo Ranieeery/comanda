@@ -5,9 +5,16 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/Ranieeery/comanda/internal/config"
 	"github.com/Ranieeery/comanda/internal/store"
+)
+
+const (
+	sessionCookie = "session"
+	loginCookie   = "login"
 )
 
 type sessionHandler func(http.ResponseWriter, *http.Request, store.Session)
@@ -15,14 +22,14 @@ type sessionHandler func(http.ResponseWriter, *http.Request, store.Session)
 // signedIn only calls next when the request carries a valid session.
 func (s *server) signedIn(next sessionHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(s.cookieName())
+		cookie, err := r.Cookie(s.cookieName(sessionCookie))
 		if err != nil {
 			problem(w, http.StatusUnauthorized, "sign in first")
 			return
 		}
 		session, err := s.db.Session(r.Context(), cookie.Value)
 		if errors.Is(err, store.ErrNoSession) {
-			s.setCookie(w, "", -1)
+			s.setCookie(w, sessionCookie, "", -1)
 			problem(w, http.StatusUnauthorized, "session ended, sign in again")
 			return
 		}
@@ -31,7 +38,7 @@ func (s *server) signedIn(next sessionHandler) http.HandlerFunc {
 			return
 		}
 		// The database extends the session on use, and the cookie must last as long.
-		s.setCookie(w, cookie.Value, int(store.SessionLifetime.Seconds()))
+		s.setCookie(w, sessionCookie, cookie.Value, int(store.SessionLifetime.Seconds()))
 		next(w, r, session)
 	}
 }
@@ -50,8 +57,13 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request, session store.Se
 		s.fail(w, r, err)
 		return
 	}
-	s.setCookie(w, "", -1)
+	s.setCookie(w, sessionCookie, "", -1)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// methods tells the sign-in screen what to offer.
+func (s *server) methods(w http.ResponseWriter, _ *http.Request) {
+	write(w, http.StatusOK, "application/json", map[string]bool{"google": s.google, "local": s.local})
 }
 
 // localLogin signs in the single user of a self-hosted copy, without a password.
@@ -61,7 +73,7 @@ func (s *server) localLogin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.setCookie(w, token, int(store.SessionLifetime.Seconds()))
+	s.setCookie(w, sessionCookie, token, int(store.SessionLifetime.Seconds()))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -83,18 +95,20 @@ func localOnly(next http.Handler) http.Handler {
 
 // The __Host- prefix makes the browser refuse the cookie if another subdomain tries to set it.
 // It requires Secure, which plain HTTP on localhost does not have.
-func (s *server) cookieName() string {
+func (s *server) cookieName(name string) string {
 	if s.secure {
-		return "__Host-session"
+		return "__Host-" + name
 	}
-	return "session"
+	return name
 }
 
 // setCookie replaces a cookie already set in the same response, so logout wins over renewal.
-func (s *server) setCookie(w http.ResponseWriter, value string, maxAge int) {
-	w.Header().Del("Set-Cookie")
+func (s *server) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	name = s.cookieName(name)
+	h := w.Header()
+	h["Set-Cookie"] = slices.DeleteFunc(h["Set-Cookie"], func(c string) bool { return strings.HasPrefix(c, name+"=") })
 	http.SetCookie(w, &http.Cookie{
-		Name: s.cookieName(), Value: value, Path: "/", MaxAge: maxAge,
+		Name: name, Value: value, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
 	})
 }

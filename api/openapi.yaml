@@ -20,6 +20,42 @@ security:
   - session: []
 
 paths:
+  /api/auth/methods:
+    get:
+      operationId: listSignInMethods
+      security: []
+      responses:
+        "200":
+          description: The ways to sign in that this copy offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [google, local]
+                additionalProperties: false
+                properties:
+                  google: { type: boolean }
+                  local: { type: boolean }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/auth/google:
+    get:
+      operationId: signInWithGoogle
+      summary: Open this address in the browser, not with fetch. Exists only when configured.
+      security: []
+      responses:
+        "303": { description: Goes to Google }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/auth/google/callback:
+    get:
+      operationId: finishSignInWithGoogle
+      summary: Where Google sends the person back.
+      security: []
+      responses:
+        "303":
+          description: |
+            Signed in, back to the app. When refused, the address has `?login=` with the reason:
+            `denied` (the email is not in the list), `cancelled`, `expired` or `failed`.
+        default: { $ref: "#/components/responses/Problem" }
   /api/auth/local:
     post:
       operationId: signInLocally

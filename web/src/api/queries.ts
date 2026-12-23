@@ -6,7 +6,7 @@ import { type Account, api, ApiError, send, type Transaction, type User } from '
 /** Goes back to the sign-in screen, without the data of who was there. */
 function forgetUser() {
   queryClient.setQueryData(['me'], null)
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' })
+  queryClient.removeQueries({ predicate: (query) => !['me', 'methods'].includes(query.queryKey[0] as string) })
 }
 
 const signedOut = (error: Error) => {
@@ -59,6 +59,7 @@ function useChange<In, Out>(stale: string[], change: (input: In) => Promise<Out>
   })
 }
 
+export const useMethods = () => useQuery({ queryKey: ['methods'], queryFn: () => send(api.GET('/api/auth/methods')) })
 export const useSignIn = () => useChange(['me'], () => send(api.POST('/api/auth/local')))
 export const useSignOut = () => useMutation({ mutationFn: () => send(api.POST('/api/auth/logout')), onSuccess: forgetUser })
 

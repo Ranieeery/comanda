@@ -43,7 +43,7 @@ function SignedIn({ user }: { user: User }) {
       <main tabIndex={-1}>
         {screen === 'inicio' && <Home {...shared} />}
         {screen === 'extrato' && <Statement {...shared} />}
-        {screen === 'ajustes' && <Settings notify={setToast} />}
+        {screen === 'ajustes' && <Settings user={user} notify={setToast} />}
       </main>
       {editing &&
         (accounts.data?.length === 0 ? (

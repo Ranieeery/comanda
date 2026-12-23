@@ -12,21 +12,27 @@ import (
 type Options struct {
 	Secure     bool // the browser reaches the app over HTTPS
 	LocalLogin bool // see config.Config
+	Google     *GoogleLogin
 	Site       fs.FS
 }
 
 type server struct {
-	db     *store.Store
-	secure bool
+	db            *store.Store
+	secure        bool
+	google, local bool // which logins are on
 }
 
 func New(db *store.Store, opts Options) http.Handler {
-	s := &server{db: db, secure: opts.Secure}
+	s := &server{db: db, secure: opts.Secure, google: opts.Google != nil, local: opts.LocalLogin}
 	mux := http.NewServeMux()
 	// Cloud Run reserves some paths that end in z, so /healthz is avoided.
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /ready", s.ready)
 
+	mux.HandleFunc("GET /api/auth/methods", s.methods)
+	if opts.Google != nil {
+		s.googleRoutes(mux, *opts.Google)
+	}
 	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
 	mux.HandleFunc("POST /api/auth/logout", s.signedIn(s.logout))
 	s.ledgerRoutes(mux)

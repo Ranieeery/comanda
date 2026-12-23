@@ -35,9 +35,13 @@ services:
       migrate: { condition: service_completed_successfully }
     environment:
       DATABASE_URL: postgres://comanda_app:comanda@postgres:5432/comanda?sslmode=disable
-      PUBLIC_URL: http://localhost:8090
+      PUBLIC_URL: http://localhost:${COMANDA_PORT:-8090}
       LOCAL_LOGIN: "true" # no password, safe only while the port below starts with 127.0.0.1
       LOCAL_LOGIN_PORT_IS_PRIVATE: "true"
+      # Optional, read from a .env file that Git ignores. See .env.example.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
     ports: ["127.0.0.1:${COMANDA_PORT:-8090}:8080"]
     healthcheck:
       test: ["CMD", "/comanda", "healthcheck"]

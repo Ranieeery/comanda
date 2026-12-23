@@ -254,6 +254,19 @@ test('an expired session goes back to the sign-in screen', async ({ page }) => {
   await expect(page.getByText('Mercado Bom Preço')).toBeHidden()
 })
 
+test('offers the login with Google and explains a refusal', async ({ page }) => {
+  await page.route('**/api/auth/methods', (route) => route.fulfill({ json: { google: true, local: false } }))
+  await page.goto('/?login=denied')
+  await expect(page.getByRole('link', { name: 'Entrar com Google' })).toHaveAttribute('href', '/api/auth/google')
+  await expect(page.getByRole('button', { name: 'Entrar' })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('não está na lista')
+  await page.reload() // the reason belongs to one attempt
+  await expect(page.getByRole('link', { name: 'Entrar com Google' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.goto('/?login=__proto__')
+  await expect(page.getByRole('link', { name: 'Entrar com Google' })).toBeVisible()
+})
+
 test('signs out', async ({ page }) => {
   await signIn(page)
   await nav(page, 'Ajustes').click()

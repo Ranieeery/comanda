@@ -1,5 +1,6 @@
 import { type ComponentProps, useState } from 'react'
 
+import type { User } from '../api/client'
 import { useAccounts, useCategories, useSignOut } from '../api/queries'
 import { Failed } from '../components/Failed'
 import { kindNames, NameDialog } from '../components/NameDialog'
@@ -7,7 +8,7 @@ import type { ToastMessage } from '../components/Toast'
 
 type Editing = Pick<ComponentProps<typeof NameDialog>, 'kind' | 'item'>
 
-export function Settings({ notify }: { notify: (message: ToastMessage) => void }) {
+export function Settings({ user, notify }: { user: User; notify: (message: ToastMessage) => void }) {
   const accounts = useAccounts()
   const categories = useCategories()
   const signOut = useSignOut()
@@ -51,6 +52,7 @@ export function Settings({ notify }: { notify: (message: ToastMessage) => void }
           {list('category', categories.data, categories)}
         </section>
         <section className="block">
+          <p className="soft">Usuário: {user.name}</p>
           <button className="btn quiet" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined, { onError: () => notify({ text: 'Não consegui sair. Tente de novo.' }) })}>
             Sair
           </button>

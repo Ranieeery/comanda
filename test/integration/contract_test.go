@@ -72,8 +72,8 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 	must(t, err)
 	operations := 0
 	for path, item := range spec.doc.Paths.Map() {
-		for method := range item.Operations() {
-			if path == "/api/auth/local" {
+		for method, operation := range item.Operations() {
+			if operation.Security != nil && len(*operation.Security) == 0 { // says it is public
 				continue
 			}
 			operations++
