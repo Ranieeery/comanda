@@ -92,7 +92,7 @@ fora dele, sem código gerado no serviço.
 ### D18. Poucas dependências no front-end
 **Escolhido:** React, TanStack Query e CSS puro. As telas ficam depois do `#` da URL.
 **Descartado:** biblioteca de componentes, de rotas e de formulários.
-**Por quê:** são três telas. O TanStack Query relê os dados quando o app volta ao primeiro plano,
+**Por quê:** são poucas telas. O TanStack Query relê os dados quando o app volta ao primeiro plano,
 o que mantém celular e computador iguais.
 
 ### D19. Um Worker do Cloudflare na frente do Cloud Run
@@ -100,3 +100,13 @@ o que mantém celular e computador iguais.
 balanceador do Google, que é cobrado à parte.
 **Por quê:** o plano gratuito cobre 100 mil requisições por dia. O serviço só aceita quem traz o
 segredo do Worker, então ninguém o alcança por fora. Em troca, o Cloudflare vê o tráfego.
+
+### D20. O ciclo é calculado, não gravado
+**Descartado:** gravar o total de cada ciclo quando ele fecha.
+**Por quê:** corrigir uma compra antiga corrige o resultado sem nenhum passo extra. São algumas
+centenas de lançamentos por ciclo, então somar tudo de novo não pesa.
+
+### D21. A renda vem do plano, não das entradas lançadas
+**Descartado:** somar o que entrou na conta.
+**Por quê:** o salário cai num dia do ciclo, e antes dele o app diria que não dá para gastar nada.
+Entradas avulsas, como um reembolso, também não devem virar gasto sem decisão.

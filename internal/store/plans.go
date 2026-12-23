@@ -20,11 +20,12 @@ type Plan struct {
 }
 
 type PlanInstallment struct {
-	TransactionID uuid.UUID `json:"transaction_id"`
-	Number        int       `json:"number"`
-	Date          date.Date `json:"date"`
-	AmountCents   int64     `json:"amount_cents"`
-	Expected      bool      `json:"expected"`
+	TransactionID uuid.UUID  `json:"transaction_id"`
+	Number        int        `json:"number"`
+	Date          date.Date  `json:"date"`
+	AmountCents   int64      `json:"amount_cents"`
+	Expected      bool       `json:"expected"`
+	Cycle         date.Month `json:"cycle"`
 }
 
 type PlanInput struct {
@@ -41,12 +42,16 @@ type PlanInput struct {
 // Plans returns the purchases with an instalment on this day or later, the first to end first.
 func (s *Store) Plans(ctx context.Context, userID uuid.UUID, from date.Date) (plans []Plan, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		n, err := calendars(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, `
 			WITH going AS (
 				SELECT plan_id, max(date) AS ends FROM transactions
 				WHERE user_id = $1 AND plan_id IS NOT NULL GROUP BY plan_id HAVING max(date) >= $2
 			)
-			SELECT p.id, p.account_id, p.description, p.count, t.id, t.installment, t.date, t.amount_cents, t.expected
+			SELECT p.id, p.account_id, p.description, p.count, t.id, t.installment, t.date, t.amount_cents, t.expected, t.cycle
 			FROM going
 			JOIN plans p ON p.user_id = $1 AND p.id = going.plan_id
 			JOIN transactions t ON t.user_id = $1 AND t.plan_id = p.id
@@ -57,11 +62,13 @@ func (s *Store) Plans(ctx context.Context, userID uuid.UUID, from date.Date) (pl
 		plans = []Plan{}
 		var p Plan
 		var i PlanInstallment
-		_, err = pgx.ForEachRow(rows, []any{&p.ID, &p.AccountID, &p.Description, &p.Count, &i.TransactionID, &i.Number, &i.Date, &i.AmountCents, &i.Expected}, func() error {
+		var cycle *date.Month
+		_, err = pgx.ForEachRow(rows, []any{&p.ID, &p.AccountID, &p.Description, &p.Count, &i.TransactionID, &i.Number, &i.Date, &i.AmountCents, &i.Expected, &cycle}, func() error {
 			if len(plans) == 0 || plans[len(plans)-1].ID != p.ID {
 				p.Installments = nil
 				plans = append(plans, p)
 			}
+			i.Cycle = n.cycleOf(cycle, p.AccountID, i.Date)
 			last := &plans[len(plans)-1]
 			last.Installments = append(last.Installments, i)
 			return nil
@@ -92,7 +99,10 @@ func (s *Store) CreatePlan(ctx context.Context, userID uuid.UUID, in PlanInput) 
 		if in.Current == 1 {
 			rest.extra = in.TotalCents - each*int64(in.Count) // the leftover cents go to the first
 		}
-		return rest.insert(ctx, tx, userID, in.ID)
+		if err := rest.insert(ctx, tx, userID, in.ID); err != nil {
+			return err
+		}
+		return placeInstallments(ctx, tx, userID, in.AccountID)
 	})
 	return created, known(err)
 }

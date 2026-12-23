@@ -30,16 +30,27 @@ export function shiftMonth(month: string, by: number) {
   return monthOf(iso(date))
 }
 
-export function monthBounds(month: string) {
-  const end = utc(`${shiftMonth(month, 1)}-01`)
-  end.setUTCDate(0)
-  return { from: `${month}-01`, to: iso(end) }
+export function shiftDay(day: string, by: number) {
+  const date = utc(day)
+  date.setUTCDate(date.getUTCDate() + by)
+  return iso(date)
 }
 
 /** "dezembro", or "dezembro de 2025" when it is not the current year. */
 export function monthName(month: string, now: string) {
   const name = monthOnly(`${month}-01`)
   return month.slice(0, 4) === now.slice(0, 4) ? name : `${name} de ${month.slice(0, 4)}`
+}
+
+/** "24 de dezembro", or "24 de dezembro de 2025" when it is not the current year. */
+export const dayName = (day: string, now: string) => dayAndMonth(day) + (day.slice(0, 4) === now.slice(0, 4) ? '' : ` de ${day.slice(0, 4)}`)
+
+/** "24 nov a 24 dez", or the name of the month when the cycle is a whole one. */
+export function periodName({ from, to }: { from: string; to: string }, now: string) {
+  if (monthOf(from) === monthOf(to) && from.endsWith('-01')) return monthName(monthOf(from), now)
+  const name = (day: string) => `${Number(day.slice(8))} ${shortMonth(monthOf(day))}`
+  const old = to.slice(0, 4) !== now.slice(0, 4) && from.slice(0, 4) !== now.slice(0, 4)
+  return `${name(from)} a ${name(to)}${old ? ` de ${to.slice(0, 4)}` : ''}`
 }
 
 /** "Hoje, 22 de dezembro" or "Segunda, 21 de dezembro". */

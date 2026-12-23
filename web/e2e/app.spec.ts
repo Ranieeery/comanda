@@ -1,36 +1,6 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page, test as base } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-// Every test also fails on script errors and on what the Content Security Policy blocks.
-const test = base.extend<{ page: Page }>({
-  page: async ({ page }, use) => {
-    const errors: string[] = []
-    page.on('pageerror', (e) => errors.push(e.message))
-    page.on('console', (m) => {
-      const expected = /Failed to load resource/.test(m.text()) // the tests cause these on purpose
-      if (m.type() === 'error' && !expected) errors.push(m.text())
-    })
-    await use(page)
-    expect(errors).toEqual([])
-  },
-})
-
-const slip = (page: Page) => page.locator('.slip .big')
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
-// Waits for the new screen, because the old one also has rows with the same words.
-async function open(page: Page, name: string) {
-  await nav(page, name).click()
-  await expect(page.getByRole('heading', { level: 1, name })).toBeAttached()
-}
-const add = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Lançar' })
-const dialog = (page: Page) => page.getByRole('dialog')
-const send = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true }).click()
-
-async function signIn(page: Page) {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page.getByRole('navigation')).toBeVisible()
-}
+import { add, choose, dialog, entry, nav, open, send, signIn, slip, test } from './helpers'
 
 async function record(page: Page, digits: string, description: string, category = '') {
   await add(page).click()
@@ -62,7 +32,7 @@ test('first use: from an empty app to the first purchase', async ({ page }) => {
   await send(page, 'Lançar')
 
   await expect(slip(page)).toHaveText('R$45,90')
-  await expect(page.locator('.items')).toContainText('Restaurantes')
+  await expect(page.locator('.items.plain')).toContainText('Restaurantes')
   await expect(page.getByText('Padaria <b>Central</b>')).toBeVisible()
   await expect(page.getByText(/^Hoje, /)).toBeVisible()
 })
@@ -178,13 +148,13 @@ test('what is recorded on the phone shows up on the computer', async ({ page, br
   await computer.close()
 })
 
-test('other months and the statement', async ({ page }) => {
+test('other cycles and the statement', async ({ page }) => {
   await signIn(page)
   await open(page, 'Extrato')
   await expect(page.locator('.row')).toHaveCount(4)
-  await page.getByRole('button', { name: 'Mês anterior' }).click()
-  await expect(page.getByText(/^Nada lançado em/)).toBeVisible()
-  await page.getByRole('button', { name: 'Próximo mês' }).click()
+  await page.getByRole('button', { name: 'Ciclo anterior' }).click()
+  await expect(page.getByText('Nada lançado neste ciclo.')).toBeVisible()
+  await page.getByRole('button', { name: 'Próximo ciclo' }).click()
   await expect(page.locator('.row')).toHaveCount(4)
 })
 
@@ -196,8 +166,8 @@ test('accounts and categories', async ({ page }) => {
   await send(page, 'Excluir mesmo assim')
   await expect(page.getByRole('alert')).toContainText('Esta conta tem lançamentos')
   await page.getByLabel('Nome').fill('Cartão')
-  await send(page, 'Salvar nome')
-  await expect(page.getByRole('button', { name: /^Cartão Cartão de crédito/ })).toBeVisible()
+  await send(page, 'Salvar alterações')
+  await expect(page.getByRole('button', { name: /^Cartão Informar vencimento/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Adicionar categoria' }).click()
   await page.getByLabel('Nome').fill('mercado')
@@ -211,7 +181,7 @@ test('accounts and categories', async ({ page }) => {
   await send(page, 'Excluir categoria')
   await send(page, 'Excluir mesmo assim')
   await open(page, 'Início')
-  await expect(page.locator('.items')).toContainText('Sem categoria')
+  await expect(page.locator('.items.plain')).toContainText('Sem categoria')
 })
 
 test('instalments written by hand', async ({ page }) => {
@@ -261,10 +231,6 @@ test('remembers the category of a store', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: /^Categoria/ }).locator('option:checked')).toHaveText('Lazer')
 })
 
-const file = (name: string) => `../internal/statement/testdata/${name}.ofx`
-const choose = (page: Page, name: string) => page.getByLabel('Escolher arquivo OFX').setInputFiles(file(name))
-const entry = (page: Page, name: string) => page.locator('.review').filter({ hasText: name })
-
 test('imports the card, reconciles, and does not import twice', async ({ page }) => {
   await page.clock.setFixedTime('2026-12-22T15:00:00Z') // the statement is from this month
   await signIn(page)
@@ -304,10 +270,15 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   await expect(page.getByRole('button', { name: /Bolo/ })).toHaveCount(1)
   await expect(page.getByRole('button', { name: /Software .*Assinaturas/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /IOF/ })).toHaveCount(0)
+  // The statement taught the closing, and each instalment is in its invoice.
+  await expect(page.locator('.month')).toContainText('24 nov a 24 dez')
+  await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 10 de 12/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Próximo ciclo' }).click()
+  await expect(page.locator('.month')).toContainText('25 dez a 24 jan')
   await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 11 de 12.*Prevista/ })).toBeVisible()
 
   await open(page, 'Parcelas')
-  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 11 de 12, acaba em janeiro de 2027/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, acaba na fatura de março de 2027/ })).toBeVisible()
   await page.goto('/#importar')
   await choose(page, 'card')
   await expect(page.getByText('Os 10 lançamentos deste arquivo já foram importados.')).toBeVisible()
@@ -338,6 +309,122 @@ test('imports an account that does not exist yet, and undoes it', async ({ page 
   await expect(page.getByRole('button', { name: /Eletro Exemplo/ })).toBeVisible()
 })
 
+const slipCents = async (page: Page) => {
+  const text = await slip(page).innerText()
+  return Number(text.replace(/\D/g, '')) * (text.includes('−') ? -1 : 1)
+}
+
+test('how much can still be spent', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  await expect(page.locator('.slip')).toContainText('Gastos do ciclo')
+  const spent = await slipCents(page)
+  await page.getByRole('button', { name: 'Calcular quanto posso gastar' }).click()
+  await send(page, 'Salvar')
+  await expect(page.getByRole('alert')).toHaveText('Digite quanto entra por ciclo.')
+  await page.getByLabel('Quanto entra por ciclo').pressSequentially('1000000')
+  await page.getByLabel('Quanto você quer guardar').pressSequentially('100000')
+  await expect(page.getByText('Ficam R$ 9.000,00 para os gastos do ciclo.')).toBeVisible()
+  await send(page, 'Salvar')
+  await expect(page.locator('.slip')).toContainText('Posso gastar')
+  await expect(page.locator('.slip')).toContainText('por dia até 24 de dezembro')
+  const start = await slipCents(page)
+  expect(start).toBe(900_000 - spent)
+
+  // The limit of the card may be what holds the person back.
+  await page.getByRole('button', { name: 'Informar limite' }).click()
+  await page.getByLabel('Limite').pressSequentially('300000')
+  await send(page, 'Salvar alterações')
+  await expect(page.locator('.card-row')).toContainText('no crédito, vale este')
+
+  // A fixed expense counts before it is paid, and then the real amount takes its place.
+  await page.getByRole('link', { name: /Plano do ciclo/ }).click()
+  await page.getByRole('button', { name: 'Adicionar gasto fixo' }).click()
+  await page.getByLabel('Nome').fill('Aluguel')
+  await page.getByLabel('Valor', { exact: true }).pressSequentially('150000')
+  await page.route('**/api/fixed', async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await send(page, 'Adicionar')
+  await expect(page.getByRole('alert')).toContainText('Sem conexão')
+  await page.unroute('**/api/fixed')
+  await send(page, 'Adicionar')
+  await expect(page.getByRole('button', { name: /^Aluguel Dia 5/ })).toHaveCount(1)
+  await page.getByRole('link', { name: 'Voltar para o início' }).click()
+  await expect.poll(() => slipCents(page)).toBe(start - 150_000)
+
+  await add(page).click()
+  await page.getByLabel('Valor em reais').pressSequentially('160000')
+  await page.getByLabel('Onde foi').fill('Aluguel da casa')
+  await page.getByLabel('Valor em reais').focus()
+  await expect(page.getByLabel('É um gasto fixo?').locator('option:checked')).toHaveText('Aluguel')
+  await expect(page.locator('.after')).toContainText(((start - 160_000) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }))
+  await send(page, 'Lançar')
+  await expect.poll(() => slipCents(page)).toBe(start - 160_000)
+  await page.getByRole('link', { name: /Plano do ciclo/ }).click()
+  await expect(page.getByRole('button', { name: /^Aluguel Pago em 22 de dezembro .*previsto R\$ 1\.500,00/ })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Voltar para o início' }).click()
+  await page.getByRole('link', { name: /O que sai da conta/ }).click()
+  await expect(page.locator('.row').filter({ hasText: 'Fatura, pelo que já está nela' }).first()).toBeVisible()
+  await expect(page.locator('.row').filter({ hasText: 'Aluguel' })).toHaveCount(1) // the one of this cycle is paid
+})
+
+test('the statement can pay a fixed expense', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  await page.goto('/#importar')
+  await choose(page, 'checking')
+  await entry(page, 'Pix para Ana').getByRole('combobox').selectOption('Aluguel')
+  let sent: { items: { description: string; fixed_id: string | null; category_id: string | null }[] } | undefined
+  await page.route('**/api/imports', (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    sent = route.request().postDataJSON()
+    return route.abort()
+  })
+  await page.getByRole('button', { name: 'Importar 9 lançamentos' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(sent!.items.filter((i) => i.fixed_id).map((i) => i.description)).toEqual([expect.stringContaining('Ana')])
+  expect(sent!.items.some((i) => i.category_id?.startsWith('fixed'))).toBe(false)
+})
+
+test('the closing can be corrected, and the cycle turns', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const left = await slipCents(page)
+  await page.goto('/#plano')
+  const closing = async (day: string) => {
+    await page.getByRole('button', { name: /Fechamento da fatura/ }).click()
+    await page.getByLabel('Esta fatura fecha em').fill(day)
+    await send(page, 'Salvar')
+  }
+  await closing('2026-12-01')
+  await expect(page.getByRole('alert')).toContainText('perto demais')
+  await page.keyboard.press('Escape')
+  await closing('2026-12-27')
+  await expect(page.getByRole('button', { name: /Fechamento da fatura .*27 de dezembro/ })).toBeVisible()
+  await closing('2026-12-25')
+  await expect(page.getByRole('button', { name: /Fechamento da fatura .*25 de dezembro/ })).toBeVisible()
+
+  await page.clock.setFixedTime('2026-12-25T15:00:00Z')
+  await page.goto('/#ciclos')
+  await page.reload()
+  await page.getByRole('button', { name: /24 nov a 24 dez Sobrou/ }).click()
+  await expect(page.locator('.slip')).toContainText('Guardado de verdade')
+  expect(await slipCents(page)).toBe(left)
+  await page.getByRole('button', { name: 'Próximo ciclo' }).click()
+  await expect(page.locator('.slip')).toContainText('por dia até 24 de janeiro de 2027')
+
+  // Spending too much says so.
+  await page.getByRole('link', { name: /Plano do ciclo/ }).click()
+  await page.getByRole('button', { name: /^Renda/ }).click()
+  await page.getByLabel('Quanto entra por ciclo').fill('100000')
+  await send(page, 'Salvar')
+  await open(page, 'Início')
+  await expect(page.locator('.slip')).toContainText('Passei do que podia gastar')
+})
+
 test('without the service, says so and recovers', async ({ page }) => {
   await signIn(page)
   await page.route('**/api/**', (route) => route.abort())
@@ -347,49 +434,6 @@ test('without the service, says so and recovers', async ({ page }) => {
   await page.getByRole('button', { name: 'Tentar de novo' }).click()
   await expect(slip(page)).toBeVisible()
 })
-
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`every screen is accessible and fits, ${colorScheme}`, async ({ page }, info) => {
-    test.slow() // many screens and sizes
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-    const check = async (name: string) => {
-      for (const width of [1360, 390, 320]) {
-        await page.setViewportSize({ width, height: 844 })
-        const wide = await page.evaluate(() =>
-          [...document.querySelectorAll('main *, dialog *')].filter((e) => !e.closest('.sr') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'SELECT'))).map((e) => `${e.className || e.tagName}: ${e.textContent?.slice(0, 40)}`))
-        expect(wide, `${name} at ${width}`).toEqual([])
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} at ${width}`).toBeLessThanOrEqual(0)
-        await page.screenshot({ path: info.outputPath(`${name}-${width}.png`) })
-      }
-      const { violations } = await new AxeBuilder({ page }).analyze()
-      expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
-    }
-    await page.goto('/')
-    await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
-    await check('sign-in')
-    await signIn(page)
-    for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Parcelas', 'plans'], ['Ajustes', 'settings']] as const) {
-      await open(page, name)
-      await expect(page.locator('.row').first()).toBeVisible()
-      await check(title)
-    }
-    await add(page).click()
-    await page.getByLabel('Parcelas').selectOption('3 vezes')
-    await check('form')
-    await page.keyboard.press('Escape')
-    await open(page, 'Parcelas')
-    await page.locator('.row').first().click()
-    await check('plan')
-    await page.keyboard.press('Escape')
-    await page.goto('/#importar')
-    await expect(page.getByRole('heading', { name: 'Importações' })).toBeVisible()
-    await check('import')
-    // The account exists by now, and its import was undone.
-    await choose(page, 'checking')
-    await expect(page.getByRole('heading', { name: 'Novos' })).toBeVisible()
-    await check('review')
-  })
-}
 
 test('an expired session goes back to the sign-in screen', async ({ page }) => {
   await signIn(page)

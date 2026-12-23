@@ -1,19 +1,22 @@
 import { useState } from 'react'
 
-import { ApiError, type Plan } from '../api/client'
-import { useDeletePlan, useEndPlan, usePlans } from '../api/queries'
+import { ApiError, type Cycle, type Plan } from '../api/client'
+import { useCycle, useDeletePlan, useEndPlan, usePlans } from '../api/queries'
 import { Dialog, Problem } from '../components/Dialog'
 import { Failed } from '../components/Failed'
 import { PlanColumns } from '../components/PlanColumns'
 import type { ToastMessage } from '../components/Toast'
-import { monthName, monthOf } from '../lib/dates'
+import { cycleMonth, inCycle, installmentIn } from '../lib/cycle'
+import { monthName } from '../lib/dates'
 import { money } from '../lib/money'
 
 type Notify = (message: ToastMessage) => void
 
 export function Plans({ now, notify }: { now: string; notify: Notify }) {
-  const month = monthOf(now)
-  const plans = usePlans(month)
+  const query = useCycle(now)
+  const cycle = query.data
+  const plans = usePlans(cycle)
+  const failed = [query, plans].filter((q) => q.isError && !q.data)
   const [editing, setEditing] = useState<Plan | null>(null)
   return (
     <>
@@ -21,18 +24,18 @@ export function Plans({ now, notify }: { now: string; notify: Notify }) {
         <h1>Parcelas</h1>
       </header>
       <div className="page">
-        {plans.isError && !plans.data && <Failed retry={plans.refetch} />}
-        {plans.isPending && <p className="empty soft" role="status">Carregando</p>}
+        {failed.length > 0 && <Failed retry={() => failed.forEach((q) => void q.refetch())} />}
+        {!failed.length && !plans.data && <p className="empty soft" role="status">Carregando</p>}
         {plans.data?.length === 0 && (
           <div className="empty">
             <p>Nenhuma compra parcelada em aberto. Importe a fatura do cartão ou lance uma compra em mais de uma vez.</p>
             <a className="btn quiet" href="#importar">Importar fatura</a>
           </div>
         )}
-        {plans.data && plans.data.length > 0 && (
+        {cycle && plans.data && plans.data.length > 0 && (
           <>
-            <p className="lead">Quanto das suas compras parceladas cai em cada mês, em reais.</p>
-            <PlanColumns plans={plans.data} month={month} />
+            <p className="lead">{cycle.by_card ? 'Quanto das compras parceladas cai em cada fatura, pelo mês em que ela vence, em reais.' : 'Quanto das compras parceladas cai em cada mês, em reais.'}</p>
+            <PlanColumns plans={plans.data} cycle={cycle} now={now} />
             <section className="block">
               <div className="head">
                 <h2>Quando cada compra acaba</h2>
@@ -40,19 +43,18 @@ export function Plans({ now, notify }: { now: string; notify: Notify }) {
               <ul className="rows">
                 {plans.data.map((p) => {
                   const last = p.installments.at(-1)!
-                  const next = p.installments.find((i) => i.date >= `${month}-01`) ?? last
                   return (
                     <li key={p.id}>
                       <button className="row" onClick={() => setEditing(p)}>
                         <span>
                           <b>{p.description}</b>
                           <small>
-                            Parcela {next.number} de {p.count}, acaba em {monthName(monthOf(last.date), now)}
+                            Parcela {installmentIn(p, cycle.id).number} de {p.count}, acaba {inCycle(last.cycle, cycle.by_card, now)}
                           </small>
                         </span>
                         <span>
                           {money(-last.amount_cents)}
-                          <small>por mês</small>
+                          <small>por {cycle.by_card ? 'fatura' : 'mês'}</small>
                         </span>
                       </button>
                     </li>
@@ -63,12 +65,12 @@ export function Plans({ now, notify }: { now: string; notify: Notify }) {
           </>
         )}
       </div>
-      {editing && <PlanDialog plan={editing} now={now} close={() => setEditing(null)} notify={notify} />}
+      {cycle && editing && <PlanDialog plan={editing} cycle={cycle} now={now} close={() => setEditing(null)} notify={notify} />}
     </>
   )
 }
 
-function PlanDialog({ plan, now, close, notify }: { plan: Plan; now: string; close: () => void; notify: Notify }) {
+function PlanDialog({ plan, cycle, now, close, notify }: { plan: Plan; cycle: Cycle; now: string; close: () => void; notify: Notify }) {
   const end = useEndPlan()
   const remove = useDeletePlan()
   const [confirming, setConfirming] = useState(false)
@@ -91,7 +93,7 @@ function PlanDialog({ plan, now, close, notify }: { plan: Plan; now: string; clo
         {plan.installments.map((i) => (
           <li key={i.number} className="line">
             <span>
-              {i.number} de {plan.count}, {monthName(monthOf(i.date), now)}
+              {i.number} de {plan.count}, {cycle.by_card && 'fatura de '}{monthName(cycleMonth(i.cycle, cycle.by_card), now)}
               {i.expected && <span className="soft"> (prevista)</span>}
             </span>
             <span>{money(-i.amount_cents)}</span>

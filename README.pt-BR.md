@@ -7,9 +7,10 @@ App de finanças pessoais que responde a uma pergunta: **quanto ainda posso gast
 Ele segue o ciclo da fatura do cartão em vez do mês do calendário, sabe quando cada
 parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no seu cartão.
 
-**Status:** início do desenvolvimento. Já dá para registrar o que entra e o que sai, por
-conta e categoria, com telas para celular e computador, importar extratos do
-Nubank e acompanhar parcelas. Os outros recursos abaixo vêm a seguir. Veja o [roadmap](docs/ROADMAP.md).
+**Status:** em desenvolvimento. Já dá para registrar o que entra e o que sai, por
+conta e categoria, com telas para celular e computador, importar extratos do Nubank, acompanhar
+parcelas e ver quanto ainda dá para gastar no ciclo. As comandas e o uso offline vêm a seguir. Veja o
+[roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 

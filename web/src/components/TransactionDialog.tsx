@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, type Kind, type NewTransaction, type Transaction } from '../api/client'
 import {
-  suggestCategory, useAccounts, useCategories, useCreatePlan, useCreateTransaction, useDeletePlan, useDeleteTransaction, useUpdateTransaction,
+  suggest, useAccounts, useCategories, useCreatePlan, useCreateTransaction, useCycle, useDeletePlan, useDeleteTransaction, useUpdateTransaction,
 } from '../api/queries'
+import { leftAfter } from '../lib/cycle'
+import { explain } from '../lib/errors'
 import { amount, money, typedCents } from '../lib/money'
 import { Dialog, Problem } from './Dialog'
 import type { ToastMessage } from './Toast'
@@ -16,23 +18,17 @@ type Props = {
   notify: (message: ToastMessage) => void
 }
 
-const problems: Record<string, string> = {
+const problems = {
   account_id: 'Esta conta foi excluída. Escolha outra.',
   category_id: 'Esta categoria foi excluída. Escolha outra.',
   date: 'Use uma data entre 2000 e 2099.',
+  fixed_id: 'Este gasto fixo foi excluído. Escolha outro.',
   description: 'A descrição tem algum caractere inválido.',
   total_cents: 'O valor é pequeno demais para tantas parcelas.',
+  404: 'Este lançamento foi excluído em outro aparelho.',
 }
 const kinds: [Kind, string][] = [['expense', 'Gasto'], ['income', 'Entrada'], ['refund', 'Estorno'], ['transfer', 'Entre contas']]
 const places: Record<Kind, string> = { expense: 'Onde foi', income: 'De onde veio', refund: 'De onde veio', transfer: 'Descrição' }
-
-function explain(error: Error) {
-  if (!(error instanceof ApiError)) return 'Algo deu errado. Tente de novo.'
-  if (error.status === 0) return 'Sem conexão com o servidor. Nada foi perdido, tente de novo.'
-  if (error.status === 404) return 'Este lançamento foi excluído em outro aparelho.'
-  if (error.status >= 500) return 'O servidor teve um problema. Tente de novo.'
-  return Object.keys(error.fields).map((field) => problems[field])[0] ?? 'O servidor não aceitou. Tente de novo.'
-}
 
 const gone = (error: unknown) => {
   if (!(error instanceof ApiError && error.status === 404)) throw error
@@ -41,6 +37,7 @@ const gone = (error: unknown) => {
 export function TransactionDialog({ transaction, now, close, saved, notify }: Props) {
   const accounts = useAccounts().data
   const categories = useCategories().data
+  const cycle = useCycle(now).data
   // Chosen before sending, so that trying again after a lost answer does not duplicate.
   const [id] = useState(() => transaction?.id ?? crypto.randomUUID())
   const [cents, setCents] = useState(Math.abs(transaction?.amount_cents ?? 0))
@@ -49,6 +46,7 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
   const [description, setDescription] = useState(transaction?.description ?? '')
   const [chosenAccount, setAccount] = useState(transaction?.account_id)
   const [chosenCategory, setCategory] = useState(transaction?.category_id ?? '')
+  const [chosenFixed, setFixed] = useState(transaction?.fixed_id ?? '')
   const [date, setDate] = useState(transaction?.date ?? now)
   const [chosenCount, setCount] = useState(1)
   const [chosenCurrent, setCurrent] = useState(1)
@@ -64,7 +62,10 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
   const error = all.find((m) => m.error)?.error
   const sent = useRef(new Set<'transaction' | 'plan'>()) // what the service may already have with this ID
   const open = useRef(true)
-  const touched = useRef(!!transaction) // a category chosen by hand is not replaced by a suggestion
+  // What was chosen by hand is not replaced by a suggestion.
+  const touched = useRef(!!transaction)
+  const touchedFixed = useRef(!!transaction)
+  const latest = useRef('')
   useEffect(() => {
     open.current = true
     return () => void (open.current = false)
@@ -73,15 +74,23 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
   // What was chosen may have been deleted on another device. Until the lists arrive, trust it.
   const account = !accounts || accounts.some((a) => a.id === chosenAccount)
     ? chosenAccount
-    : (accounts.find((a) => a.kind === 'credit_card') ?? accounts[0])?.id
+    : (accounts.find((a) => a.kind === (kind === 'income' ? 'checking' : 'credit_card')) ?? accounts[0])?.id
   const category = !categories || categories.some((c) => c.id === chosenCategory) ? chosenCategory : ''
   const count = kind === 'expense' && !transaction ? chosenCount : 1
   const current = Math.min(chosenCurrent, count)
+  const canBeFixed = (kind === 'expense' || kind === 'refund') && count === 1 && !transaction?.installment
+  const fixed = canBeFixed ? cycle?.fixed.find((f) => f.id === chosenFixed) : undefined
+  const ended = canBeFixed && !fixed && chosenFixed === transaction?.fixed_id && !!chosenFixed // still the one of this transaction
+  const closes = cycle?.cards.find((c) => c.account_id === account)?.closes // another card may be in another cycle
+  const left = !transaction && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, count, current, date, fixed }) : null
 
-  async function suggest() {
-    if (touched.current || !description.trim()) return
-    const found = await suggestCategory(description)
-    if (found && !touched.current) setCategory(found)
+  async function remember() {
+    if ((touched.current && touchedFixed.current) || !description.trim() || !date) return
+    const asked = (latest.current = `${description} ${date}`)
+    const found = await suggest(description, date)
+    if (asked !== latest.current) return // the answer to what was typed before
+    if (found.category_id && !touched.current) setCategory(found.category_id)
+    if (!touchedFixed.current) setFixed(found.fixed_id ?? '') // unlike a category, a wrong one changes the numbers
   }
 
   async function submit() {
@@ -90,7 +99,8 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
     if (wrong || busy) return
     const positive = kind === 'transfer' ? incoming : kind !== 'expense'
     const shared = { id, account_id: account!, category_id: kind === 'transfer' ? null : category || null, date, description }
-    const body: NewTransaction = { ...shared, kind, amount_cents: positive ? cents : -cents }
+    const fixed_id = fixed?.id ?? (ended ? chosenFixed : null)
+    const body: NewTransaction = { ...shared, fixed_id, kind, amount_cents: positive ? cents : -cents }
     all.forEach((m) => m.reset())
     // An attempt that seemed to fail may have been recorded. The service then keeps that first
     // version, so it goes away before the current one is sent.
@@ -111,7 +121,7 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
     }
     notify({ text: transaction ? 'Alterações salvas' : count > 1 ? 'Compra lançada, com as parcelas futuras' : 'Lançado' })
     if (!open.current) return
-    saved(date)
+    if (date !== transaction?.date) saved(date)
     close()
   }
 
@@ -177,7 +187,7 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
       )}
       <label className="field">
         <span>{places[kind]}</span>
-        <input maxLength={200} autoComplete="off" value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => void suggest()} />
+        <input maxLength={200} autoComplete="off" value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => void remember()} />
       </label>
       <div className="two">
         <label className="field">
@@ -234,7 +244,33 @@ export function TransactionDialog({ transaction, now, close, saved, notify }: Pr
           </select>
         </label>
       )}
-      {(missing || error) && <Problem text={missing || explain(error!)} />}
+      {canBeFixed && (ended || (cycle && cycle.fixed.length > 0)) && (
+        <label className="field">
+          <span>É um gasto fixo?</span>
+          <select
+            value={fixed || ended ? chosenFixed : ''}
+            onChange={(e) => {
+              touchedFixed.current = true
+              setFixed(e.target.value)
+              const category = cycle?.fixed.find((f) => f.id === e.target.value)?.category_id
+              if (category && !touched.current) setCategory(category)
+            }}
+          >
+            <option value="">Não</option>
+            {ended && <option value={chosenFixed}>Gasto fixo encerrado</option>}
+            {cycle?.fixed.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {left !== null && (
+        <p className="after">
+          <span>Depois desta compra, posso gastar</span>
+          <b className={left < 0 ? 'over' : undefined}>{money(left)}</b>
+        </p>
+      )}
+      {(missing || error) && <Problem text={missing || explain(error!, problems)} />}
       <button className="btn" disabled={busy}>{transaction ? 'Salvar alterações' : 'Lançar'}</button>
       {transaction && (
         <button type="button" className="btn quiet" disabled={busy} onClick={erase}>

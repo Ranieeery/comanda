@@ -89,7 +89,17 @@ func (s *server) renameCategory(w http.ResponseWriter, r *http.Request, session 
 	}
 }
 
+// listTransactions takes a cycle, or a period.
 func (s *server) listTransactions(w http.ResponseWriter, r *http.Request, session store.Session) {
+	if r.URL.Query().Has("cycle") {
+		cycle, ok := queryMonth(w, r, "cycle")
+		if !ok {
+			return
+		}
+		transactions, err := s.db.TransactionsOfCycle(r.Context(), session.UserID, cycle)
+		s.answer(w, r, http.StatusOK, transactions, err)
+		return
+	}
 	bad := invalid{}
 	day := func(name string) date.Date {
 		day, err := date.Parse(r.URL.Query().Get(name))
@@ -170,10 +180,14 @@ func (bad invalid) kind(kind *string, cents int64) {
 	}
 }
 
-// suggestion is the category to offer while a description is typed.
+// suggestion is what to offer while a description is typed.
 func (s *server) suggestion(w http.ResponseWriter, r *http.Request, session store.Session) {
-	category, err := s.db.LastCategory(r.Context(), session.UserID, r.URL.Query().Get("description"))
-	s.answer(w, r, http.StatusOK, map[string]*uuid.UUID{"category_id": category}, err)
+	day, ok := queryDay(w, r, "date")
+	if !ok {
+		return
+	}
+	found, err := s.db.Suggest(r.Context(), session.UserID, r.URL.Query().Get("description"), day)
+	s.answer(w, r, http.StatusOK, found, err)
 }
 
 func (s *server) remove(from func(ctx context.Context, userID, id uuid.UUID) error) sessionHandler {
@@ -198,10 +212,14 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 	case errors.Is(err, store.ErrNotFound):
 		problem(w, http.StatusNotFound, "not found")
 	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse),
-		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest):
+		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest), errors.Is(err, store.ErrBadClosing):
 		problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrUnknownAccount):
 		invalid{"account_id": "does not exist"}.answered(w)
+	case errors.Is(err, store.ErrUnknownFixed):
+		invalid{"fixed_id": "does not exist"}.answered(w)
+	case errors.Is(err, store.ErrNotACard):
+		invalid{"due_day": "only for a credit card"}.answered(w)
 	case errors.Is(err, store.ErrUnknownCategory):
 		invalid{"category_id": "does not exist"}.answered(w)
 	default:

@@ -8,9 +8,10 @@ It follows the credit card billing cycle instead of the calendar month, knows wh
 installment plan ends, and keeps a tab (a *comanda*) for every person who bought something
 on your card.
 
-**Status:** early development. You can record what comes in and goes out, by
-account and category, with screens for phone and computer, import Nubank
-statements and follow instalments. The other features below come next. See the [roadmap](docs/ROADMAP.md).
+**Status:** in development. You can record what comes in and goes out, by account and
+category, with screens for phone and computer, import Nubank statements, follow instalments and
+see how much can still be spent in the cycle. The tabs of other people and offline use come next.
+See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 

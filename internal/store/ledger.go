@@ -15,7 +15,7 @@ import (
 var (
 	ErrNotFound        = errors.New("not found")
 	ErrNameTaken       = errors.New("name already in use")
-	ErrAccountInUse    = errors.New("the account has transactions")
+	ErrAccountInUse    = errors.New("the account has transactions or fixed expenses")
 	ErrUnknownAccount  = errors.New("unknown account")
 	ErrUnknownCategory = errors.New("unknown category")
 	ErrStaleReview     = errors.New("something changed since the review of this file")
@@ -23,10 +23,16 @@ var (
 )
 
 type Account struct {
-	ID   uuid.UUID `json:"id"`
-	Kind string    `json:"kind"`
-	Name string    `json:"name"`
+	ID         uuid.UUID `json:"id"`
+	Kind       string    `json:"kind"`
+	Name       string    `json:"name"`
+	DueDay     *int      `json:"due_day"` // the last two only for cards
+	LimitCents *int64    `json:"limit_cents"`
 }
+
+const accountColumns = `id, kind, name, due_day, limit_cents`
+
+const selectAccounts = `SELECT ` + accountColumns + ` FROM accounts WHERE user_id = $1 ORDER BY created_at, id`
 
 type Category struct {
 	ID   uuid.UUID `json:"id"`
@@ -38,6 +44,7 @@ type Transaction struct {
 	TransactionInput
 	Installment *Installment `json:"installment"`
 	Expected    bool         `json:"expected"` // a future instalment that no statement confirmed
+	cycle       *date.Month  // given by the bank
 }
 
 type TransactionInput struct {
@@ -47,6 +54,7 @@ type TransactionInput struct {
 	AmountCents int64      `json:"amount_cents"` // negative when money goes out
 	Kind        string     `json:"kind"`         // see package statement
 	Description string     `json:"description"`
+	FixedID     *uuid.UUID `json:"fixed_id"` // the fixed expense that it pays
 }
 
 type Installment struct {
@@ -56,22 +64,36 @@ type Installment struct {
 }
 
 func (s *Store) Accounts(ctx context.Context, userID uuid.UUID) ([]Account, error) {
-	return list[Account](ctx, s, userID, `
-		SELECT id, kind, name FROM accounts WHERE user_id = $1 ORDER BY created_at, id`)
+	return list[Account](ctx, s, userID, selectAccounts)
 }
 
 func (s *Store) CreateAccount(ctx context.Context, userID uuid.UUID, kind, name string) (Account, error) {
 	return one[Account](ctx, s, userID, `
-		INSERT INTO accounts (user_id, kind, name) VALUES ($1, $2, $3) RETURNING id, kind, name`, kind, name)
+		INSERT INTO accounts (user_id, kind, name) VALUES ($1, $2, $3) RETURNING `+accountColumns, kind, name)
 }
 
 func (s *Store) RenameAccount(ctx context.Context, userID, id uuid.UUID, name string) (Account, error) {
 	return one[Account](ctx, s, userID, `
-		UPDATE accounts SET name = $3 WHERE user_id = $1 AND id = $2 RETURNING id, kind, name`, id, name)
+		UPDATE accounts SET name = $3 WHERE user_id = $1 AND id = $2 RETURNING `+accountColumns, id, name)
 }
 
 func (s *Store) DeleteAccount(ctx context.Context, userID, id uuid.UUID) error {
-	err := s.delete(ctx, userID, `DELETE FROM accounts WHERE user_id = $1 AND id = $2`, id)
+	err := known(s.as(ctx, userID, func(tx pgx.Tx) error {
+		if err := setDueDay(ctx, tx, userID, id, nil, nil); err != nil { // the cycles may stop following this card
+			return err
+		}
+		// What ended still explains the past, and must not hold the account.
+		if _, err := tx.Exec(ctx, `
+			UPDATE fixed_expenses f SET account_id = NULL WHERE user_id = $1 AND account_id = $2 AND 0 = (
+				SELECT amount_cents FROM fixed_amounts a WHERE a.user_id = $1 AND a.fixed_id = f.id ORDER BY from_cycle DESC LIMIT 1)`, userID, id); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM accounts WHERE user_id = $1 AND id = $2`, userID, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return err
+	}))
 	if errors.Is(err, ErrUnknownAccount) { // the reference that failed is the one to this account
 		return ErrAccountInUse
 	}
@@ -99,14 +121,16 @@ func (s *Store) DeleteCategory(ctx context.Context, userID, id uuid.UUID) error 
 }
 
 const selectTransactions = `
-	SELECT t.id, t.account_id, t.category_id, t.date, t.amount_cents, t.kind, t.description, t.expected, t.plan_id, t.installment, p.count
+	SELECT t.id, t.account_id, t.category_id, t.date, t.amount_cents, t.kind, t.description, t.expected, t.plan_id, t.installment, p.count,
+		t.fixed_id, t.cycle
 	FROM transactions t LEFT JOIN plans p ON p.user_id = t.user_id AND p.id = t.plan_id
 	WHERE t.user_id = $1 `
 
 func scanTransaction(row pgx.CollectableRow) (t Transaction, err error) {
 	var plan *uuid.UUID
 	var number, count *int
-	err = row.Scan(&t.ID, &t.AccountID, &t.CategoryID, &t.Date, &t.AmountCents, &t.Kind, &t.Description, &t.Expected, &plan, &number, &count)
+	err = row.Scan(&t.ID, &t.AccountID, &t.CategoryID, &t.Date, &t.AmountCents, &t.Kind, &t.Description, &t.Expected, &plan, &number, &count,
+		&t.FixedID, &t.cycle)
 	if plan != nil {
 		t.Installment = &Installment{PlanID: *plan, Number: *number, Count: *count}
 	}
@@ -144,9 +168,9 @@ func transaction(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (Transact
 func (s *Store) CreateTransaction(ctx context.Context, userID, id uuid.UUID, t TransactionInput) (stored Transaction, created bool, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, kind, description, store)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id, id) DO NOTHING`,
-			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description))
+			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, kind, description, store, fixed_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (user_id, id) DO NOTHING`,
+			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description), t.FixedID)
 		if err != nil {
 			return err
 		}
@@ -162,11 +186,13 @@ func (s *Store) UpdateTransaction(ctx context.Context, userID, id uuid.UUID, t T
 		if _, err := tx.Exec(ctx, `
 			UPDATE transactions
 			SET account_id = $3, category_id = $4, date = $5, amount_cents = $6, kind = $7, description = $8, updated_at = now(),
+				fixed_id = CASE WHEN plan_id IS NULL THEN $10::uuid END,
+				cycle = CASE WHEN date = $5 AND account_id = $3 THEN cycle END, -- another day decides again
 				-- The name given by the bank keeps identifying the store.
 				store = CASE WHEN description = $8 OR EXISTS (SELECT FROM import_entries e WHERE e.user_id = $1 AND e.transaction_id = $2)
 					THEN store ELSE $9 END
 			WHERE user_id = $1 AND id = $2`,
-			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description)); err != nil {
+			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description), t.FixedID); err != nil {
 			return err
 		}
 		if stored, err = transaction(ctx, tx, userID, id); err != nil || stored.Installment == nil {
@@ -181,15 +207,7 @@ func (s *Store) UpdateTransaction(ctx context.Context, userID, id uuid.UUID, t T
 	return stored, known(err)
 }
 
-// LastCategory is the one that the user last gave to a purchase in the same store.
-func (s *Store) LastCategory(ctx context.Context, userID uuid.UUID, description string) (*uuid.UUID, error) {
-	found, err := s.lastCategories(ctx, userID, []string{statement.Store(description)})
-	if err != nil || len(found) == 0 {
-		return nil, err
-	}
-	return &found[0].CategoryID, nil
-}
-
+// storeCategory is the category that the user last gave to a purchase in a store.
 type storeCategory struct {
 	Store      string
 	CategoryID uuid.UUID
@@ -260,9 +278,12 @@ func known(err error) error {
 	switch pgErr.ConstraintName {
 	case "accounts_user_id_lower_idx", "categories_user_id_lower_idx":
 		return ErrNameTaken
-	case "transactions_user_id_account_id_fkey", "plans_user_id_account_id_fkey", "imports_user_id_account_id_fkey":
+	case "transactions_user_id_account_id_fkey", "plans_user_id_account_id_fkey", "imports_user_id_account_id_fkey",
+		"fixed_expenses_user_id_account_id_fkey":
 		return ErrUnknownAccount
-	case "transactions_user_id_category_id_fkey":
+	case "transactions_user_id_fixed_id_fkey":
+		return ErrUnknownFixed
+	case "transactions_user_id_category_id_fkey", "fixed_expenses_user_id_category_id_fkey":
 		return ErrUnknownCategory
 	case "import_entries_pkey", "import_entries_user_id_transaction_id_idx":
 		return ErrStaleReview

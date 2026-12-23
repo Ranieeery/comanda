@@ -43,6 +43,7 @@ type reviewItem struct {
 	Description string                 `json:"description"`
 	CategoryID  *uuid.UUID             `json:"category_id"`
 	Installment *statement.Installment `json:"installment"`
+	FixedID     *uuid.UUID             `json:"fixed_id"` // the fixed expense that it seems to pay
 	Match       *reviewMatch           `json:"match"`
 }
 
@@ -54,6 +55,7 @@ type reviewMatch struct {
 	// To use when they are the same. What the user chose stays, unless the bank says it is a transfer.
 	Kind       string     `json:"kind"`
 	CategoryID *uuid.UUID `json:"category_id"`
+	FixedID    *uuid.UUID `json:"fixed_id"`
 	Expected   bool       `json:"expected"`
 	Sure       bool       `json:"sure"`
 }
@@ -122,15 +124,21 @@ func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session st
 		if category, ok := background.Categories[item.Store]; ok {
 			row.CategoryID = &category
 		}
+		if fixed, ok := background.Fixed[item.Key]; ok {
+			row.FixedID = &fixed
+		}
 		if match, ok := matches[item.Key]; ok {
 			recorded := match.Recorded
 			row.Match = &reviewMatch{
 				TransactionID: recorded.ID, Date: recorded.Date, AmountCents: recorded.AmountCents,
-				Description: recorded.Description, Kind: recorded.Kind, CategoryID: recorded.CategoryID,
+				Description: recorded.Description, Kind: recorded.Kind, CategoryID: recorded.CategoryID, FixedID: recorded.FixedID,
 				Expected: recorded.Expected, Sure: match.Sure,
 			}
 			if recorded.CategoryID == nil {
 				row.Match.CategoryID = row.CategoryID
+			}
+			if recorded.FixedID == nil && recorded.Installment == nil {
+				row.Match.FixedID = row.FixedID
 			}
 			if item.Kind == statement.Transfer {
 				row.Match.Kind = item.Kind
@@ -168,6 +176,9 @@ func (s *server) createImport(w http.ResponseWriter, r *http.Request, session st
 		problems.kind(&item.Kind, item.AmountCents)
 		if n := item.Installment; n != nil && (n.Count < 2 || n.Count > 99 || n.Number < 1 || n.Number > n.Count || item.AmountCents > 0) {
 			problems["installment"] = "is invalid"
+		}
+		if item.Installment != nil {
+			item.FixedID = nil // counts as an instalment
 		}
 		switch item.Action {
 		case store.ActionCreate, store.ActionIgnore:
@@ -261,10 +272,11 @@ func (s *server) endPlan(w http.ResponseWriter, r *http.Request, session store.S
 
 func queryDay(w http.ResponseWriter, r *http.Request, name string) (date.Date, bool) {
 	day, err := date.Parse(r.URL.Query().Get(name))
-	if err != nil {
+	ok := err == nil && day.Year() >= 2000 && day.Year() <= 2099
+	if !ok {
 		invalid{name: "must be a date such as 2026-12-31"}.answered(w)
 	}
-	return day, err == nil
+	return day, ok
 }
 
 func (bad invalid) required(field string, id uuid.UUID) {

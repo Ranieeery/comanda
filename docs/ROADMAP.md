@@ -37,13 +37,13 @@ dados de outro nem com o filtro do código removido, e um backup foi restaurado.
 mostra as parcelas futuras e quando cada uma acaba.
 
 ### 3. Posso gastar
-- [ ] Ciclo e fechamento editável
-- [ ] Conferir no banco que o tipo do lançamento combina com o sinal (ver migração 0004)
-- [ ] Renda, valor a guardar e gastos fixos
-- [ ] "Posso gastar" e "limite livre" na tela inicial
-- [ ] Fixo, parcelado e ocasional
-- [ ] Previsão do que sai da conta
-- [ ] Resultado do ciclo no histórico
+- [x] Ciclo e fechamento editável
+- [x] Conferir no banco que o tipo do lançamento combina com o sinal
+- [x] Renda, valor a guardar e gastos fixos
+- [x] "Posso gastar" e "limite livre" na tela inicial
+- [x] Fixo, parcelado e ocasional
+- [x] Previsão do que sai da conta
+- [x] Resultado do ciclo no histórico
 
 **Pronta quando** a tela inicial responde quanto ainda dá para gastar sem nenhum toque.
 
@@ -68,9 +68,9 @@ daqui, amigos podem ser convidados.
 
 | Ponto | Como resolver | Até |
 | --- | --- | --- |
-| A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Entrega 2 |
-| O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Entrega 2 |
-| Em qual ciclo cai a compra feita no dia do fechamento? | Conferir na fatura fechada | Entrega 3 |
+| A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Fim do ciclo |
+| O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Fim do ciclo seguinte |
+| A compra do dia do fechamento cai mesmo na fatura seguinte? O app assume que sim | Conferir na fatura fechada | Fim do ciclo |
 | Uma compra excluída num aparelho volta se o outro a reenviar da fila offline | Guardar os IDs excluídos | Entrega 5 |
 | Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
 

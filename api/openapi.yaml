@@ -9,6 +9,8 @@ info:
     Conventions:
     - Money is an integer number of cents, written without a decimal point or an exponent.
     - Dates have no time, in the YYYY-MM-DD format.
+    - A cycle goes from one closing of the card to the day before the next. It is named after the
+      month in which its invoice falls due, as YYYY-MM.
     - Names and descriptions are a single line. Control characters are refused, and spaces
       around the text are removed.
     - Errors follow RFC 9457. A 422 also names each invalid field in `fields`.
@@ -43,7 +45,7 @@ paths:
       summary: Open this address in the browser, not with fetch. Exists only when configured.
       security: []
       responses:
-        "303": { description: Goes to Google }
+        "303": { description: "Goes to Google" }
         default: { $ref: "#/components/responses/Problem" }
   /api/auth/google/callback:
     get:
@@ -62,13 +64,13 @@ paths:
       summary: Sign in without a password. Exists only in a self-hosted copy.
       security: []
       responses:
-        "204": { description: Signed in. The session cookie is set. }
+        "204": { description: "Signed in. The session cookie is set." }
         default: { $ref: "#/components/responses/Problem" }
   /api/auth/logout:
     post:
       operationId: signOut
       responses:
-        "204": { description: Session ended }
+        "204": { description: "Session ended" }
         default: { $ref: "#/components/responses/Problem" }
   /api/me:
     get:
@@ -129,12 +131,151 @@ paths:
     delete:
       operationId: deleteAccount
       responses:
-        "204": { description: Deleted }
+        "204": { description: "Deleted" }
         "409":
           description: The account has transactions
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/accounts/{id}/card:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: setCard
+      summary: Change the due day and the limit of a card. null means not known.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [due_day, limit_cents]
+              additionalProperties: false
+              properties:
+                due_day: { type: [integer, "null"], minimum: 1, maximum: 31 }
+                limit_cents: { type: [integer, "null"], format: int64, minimum: 1, maximum: 100000000000 }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/cycle:
+    get:
+      operationId: getCycle
+      summary: How much can still be spent, and everything that explains it.
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+        - { name: id, in: query, description: "Another cycle, instead of the one that has today.", schema: { $ref: "#/components/schemas/Month" } }
+      responses:
+        "200":
+          description: The cycle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cycle" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/cycles/past:
+    get:
+      operationId: listPastCycles
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: The cycles that ended since the first plan, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PastCycle" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/cycles/{cycle}/closing:
+    parameters:
+      - $ref: "#/components/parameters/Cycle"
+    put:
+      operationId: setClosing
+      summary: Correct when the invoice of a cycle closes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [closes]
+              additionalProperties: false
+              properties:
+                closes: { type: string, format: date }
+      responses:
+        "204": { description: "Changed" }
+        "409":
+          description: It does not fit between the closings around it, or there is no card with a due day
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/cycles/{cycle}/plan:
+    parameters:
+      - $ref: "#/components/parameters/Cycle"
+    put:
+      operationId: setPlan
+      summary: Set the income and what to save, from this cycle on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CyclePlan" }
+      responses:
+        "204": { description: "Changed" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/fixed:
+    post:
+      operationId: createFixed
+      summary: Record a fixed expense. Safe to repeat with the same ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name, amount_cents, estimated, day, account_id, from]
+              additionalProperties: false
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 60 }
+                amount_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
+                estimated: { type: boolean }
+                day: { type: integer, minimum: 1, maximum: 31 }
+                account_id: { type: string, format: uuid }
+                category_id: { type: [string, "null"], format: uuid }
+                from: { $ref: "#/components/schemas/Month" }
+      responses:
+        "204": { description: "Recorded" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/fixed/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: updateFixed
+      summary: Change a fixed expense. The amount changes from the given cycle on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FixedInput" }
+      responses:
+        "204": { description: "Changed" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: endFixed
+      summary: End a fixed expense from the given cycle on. What it paid before stays.
+      parameters:
+        - { name: from, in: query, required: true, schema: { $ref: "#/components/schemas/Month" } }
+      responses:
+        "204": { description: "Ended" }
         default: { $ref: "#/components/responses/Problem" }
 
   /api/categories:
@@ -186,21 +327,19 @@ paths:
       operationId: deleteCategory
       summary: Delete a category. Its transactions stay, without a category.
       responses:
-        "204": { description: Deleted }
+        "204": { description: "Deleted" }
         default: { $ref: "#/components/responses/Problem" }
 
   /api/transactions:
     get:
       operationId: listTransactions
+      summary: The transactions of a cycle, or of a period.
       parameters:
-        - name: from
-          in: query
-          required: true
-          schema: { type: string, format: date }
+        - { name: cycle, in: query, schema: { $ref: "#/components/schemas/Month" } }
+        - { name: from, in: query, description: "Needed without a cycle.", schema: { type: string, format: date } }
         - name: to
           in: query
-          required: true
-          description: Included in the answer. At most 366 days after `from`.
+          description: Needed without a cycle. Included in the answer. At most 366 days after `from`.
           schema: { type: string, format: date }
       responses:
         "200":
@@ -251,15 +390,16 @@ paths:
     delete:
       operationId: deleteTransaction
       responses:
-        "204": { description: Deleted }
+        "204": { description: "Deleted" }
         default: { $ref: "#/components/responses/Problem" }
 
   /api/suggestion:
     get:
       operationId: suggestCategory
-      summary: The category last given to a purchase in the same store.
+      summary: What was last chosen for a purchase in the same store.
       parameters:
         - { name: description, in: query, required: true, schema: { type: string } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
       responses:
         "200":
           description: null when the store is new
@@ -267,10 +407,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [category_id]
+                required: [category_id, fixed_id]
                 additionalProperties: false
                 properties:
                   category_id: { type: [string, "null"], format: uuid }
+                  fixed_id: { type: [string, "null"], format: uuid, description: "A fixed expense not paid yet in the cycle." }
         default: { $ref: "#/components/responses/Problem" }
 
   /api/plans:
@@ -306,7 +447,7 @@ paths:
       operationId: deletePlan
       summary: Delete the purchase and all of its instalments.
       responses:
-        "204": { description: Deleted }
+        "204": { description: "Deleted" }
         default: { $ref: "#/components/responses/Problem" }
   /api/plans/{id}/expected:
     parameters:
@@ -317,7 +458,7 @@ paths:
       parameters:
         - { name: after, in: query, required: true, schema: { type: string, format: date } }
       responses:
-        "204": { description: Removed }
+        "204": { description: "Removed" }
         default: { $ref: "#/components/responses/Problem" }
 
   /api/imports/review:
@@ -377,7 +518,7 @@ paths:
       operationId: undoImport
       summary: Put everything back as it was before the import.
       responses:
-        "204": { description: Undone }
+        "204": { description: "Undone" }
         "409":
           description: There is a later import of this account, to undo first
           content:
@@ -399,6 +540,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    Cycle:
+      name: cycle
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Month" }
 
   responses:
     Problem:
@@ -464,14 +610,18 @@ components:
         kind: { $ref: "#/components/schemas/AccountKind" }
         name: { type: string, minLength: 1, maxLength: 60 }
 
+    Month: { type: string, pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])$", examples: ["2026-12"] }
+
     Account:
       type: object
-      required: [id, kind, name]
+      required: [id, kind, name, due_day, limit_cents]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/AccountKind" }
         name: { type: string }
+        due_day: { type: [integer, "null"], description: "Of the invoice of a card." }
+        limit_cents: { type: [integer, "null"], format: int64 }
 
     Category:
       type: object
@@ -523,6 +673,7 @@ components:
           $ref: "#/components/schemas/Kind"
           description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
+        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays." }
 
     NewTransaction:
       type: object
@@ -541,10 +692,11 @@ components:
           $ref: "#/components/schemas/Kind"
           description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
+        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays." }
 
     Transaction:
       type: object
-      required: [id, account_id, category_id, date, amount_cents, kind, description, installment, expected]
+      required: [id, account_id, category_id, date, amount_cents, kind, description, fixed_id, installment, expected]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
@@ -554,6 +706,7 @@ components:
         amount_cents: { $ref: "#/components/schemas/AmountCents" }
         kind: { $ref: "#/components/schemas/Kind" }
         description: { type: string }
+        fixed_id: { type: [string, "null"], format: uuid }
         installment:
           oneOf:
             - type: "null"
@@ -576,11 +729,11 @@ components:
         id: { type: string, format: uuid }
         account_id: { type: string, format: uuid }
         category_id: { type: [string, "null"], format: uuid }
-        date: { type: string, format: date, description: When the current instalment falls. }
-        total_cents: { type: integer, format: int64, minimum: -100000000000, maximum: -2, description: The whole purchase. }
+        date: { type: string, format: date, description: "When the current instalment falls." }
+        total_cents: { type: integer, format: int64, minimum: -100000000000, maximum: -2, description: "The whole purchase." }
         description: { type: string, minLength: 1, maxLength: 200 }
         count: { type: integer, minimum: 2, maximum: 99 }
-        current: { type: integer, minimum: 1, maximum: 99, default: 1, description: Greater than 1 for a purchase already going on. }
+        current: { type: integer, minimum: 1, maximum: 99, default: 1, description: "Greater than 1 for a purchase already going on." }
     Plan:
       type: object
       required: [id, account_id, description, count, installments]
@@ -595,7 +748,7 @@ components:
           description: The recorded and the expected ones, in order. Older ones may be missing.
           items:
             type: object
-            required: [transaction_id, number, date, amount_cents, expected]
+            required: [transaction_id, number, date, amount_cents, expected, cycle]
             additionalProperties: false
             properties:
               transaction_id: { type: string, format: uuid }
@@ -603,6 +756,7 @@ components:
               date: { type: string, format: date }
               amount_cents: { type: integer, format: int64 }
               expected: { type: boolean }
+              cycle: { $ref: "#/components/schemas/Month" }
 
     Review:
       type: object
@@ -616,13 +770,13 @@ components:
           description: null, with no items, when the user has to choose or create the account.
         from: { type: string, format: date }
         to: { type: string, format: date }
-        known: { type: integer, description: Entries left out because they were imported before. }
+        known: { type: integer, description: "Entries left out because they were imported before." }
         items:
           type: array
           items: { $ref: "#/components/schemas/ReviewItem" }
     ReviewItem:
       type: object
-      required: [key, date, amount_cents, kind, description, category_id, installment, match]
+      required: [key, date, amount_cents, kind, description, category_id, fixed_id, installment, match]
       additionalProperties: false
       properties:
         key: { type: string }
@@ -631,6 +785,7 @@ components:
         kind: { $ref: "#/components/schemas/Kind" }
         description: { type: string }
         category_id: { type: [string, "null"], format: uuid }
+        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it seems to pay." }
         installment:
           oneOf:
             - type: "null"
@@ -640,7 +795,7 @@ components:
             - type: "null"
             - type: object
               description: Something recorded before that seems to be the same.
-              required: [transaction_id, date, amount_cents, description, kind, category_id, expected, sure]
+              required: [transaction_id, date, amount_cents, description, kind, category_id, fixed_id, expected, sure]
               additionalProperties: false
               properties:
                 transaction_id: { type: string, format: uuid }
@@ -649,6 +804,7 @@ components:
                 description: { type: string }
                 kind: { $ref: "#/components/schemas/Kind" }
                 category_id: { type: [string, "null"], format: uuid }
+                fixed_id: { type: [string, "null"], format: uuid }
                 expected: { type: boolean }
                 sure: { type: boolean, description: "When false, ask the user." }
     NewImport:
@@ -674,12 +830,13 @@ components:
                 type: string
                 enum: [create, link, ignore]
                 description: What was ignored stays out of the next files too.
-              transaction_id: { type: [string, "null"], format: uuid, description: The one to link. }
+              transaction_id: { type: [string, "null"], format: uuid, description: "The one to link." }
               category_id: { type: [string, "null"], format: uuid }
               date: { type: string, format: date }
               amount_cents: { $ref: "#/components/schemas/AmountCents" }
               kind: { $ref: "#/components/schemas/Kind" }
               description: { type: string, minLength: 1, maxLength: 200 }
+              fixed_id: { type: [string, "null"], format: uuid }
               installment:
                 oneOf:
                   - type: "null"
@@ -697,4 +854,111 @@ components:
         created: { type: integer }
         linked: { type: integer }
         ignored: { type: integer }
-        latest: { type: boolean, description: The only one of its account that can be undone. }
+        latest: { type: boolean, description: "The only one of its account that can be undone." }
+
+    CyclePlan:
+      type: object
+      required: [income_cents, save_cents]
+      additionalProperties: false
+      properties:
+        income_cents: { type: integer, format: int64, minimum: 0, maximum: 100000000000 }
+        save_cents: { type: integer, format: int64, minimum: 0, maximum: 100000000000 }
+    Totals:
+      type: object
+      description: What was spent, by kind of expense. A refund reduces the kind of its purchase.
+      required: [fixed_cents, installments_cents, occasional_cents, received_cents]
+      additionalProperties: false
+      properties:
+        fixed_cents: { type: integer, format: int64, description: "The real amounts, and the planned ones of what did not happen yet." }
+        installments_cents: { type: integer, format: int64 }
+        occasional_cents: { type: integer, format: int64 }
+        received_cents: { type: integer, format: int64, description: "Only for information. The income of the plan is the one that counts." }
+    FixedInput:
+      type: object
+      required: [name, amount_cents, estimated, day, account_id, from]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        amount_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
+        estimated: { type: boolean, description: "The real amount changes from month to month." }
+        day: { type: integer, minimum: 1, maximum: 31 }
+        account_id: { type: string, format: uuid, description: "The account or card that pays it." }
+        category_id: { type: [string, "null"], format: uuid }
+        from: { $ref: "#/components/schemas/Month" }
+    Fixed:
+      type: object
+      required: [id, name, amount_cents, estimated, day, account_id, category_id, paid_cents, date]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        amount_cents: { type: integer, format: int64, description: "The planned amount." }
+        estimated: { type: boolean }
+        day: { type: integer }
+        account_id: { type: [string, "null"], format: uuid, description: "null when it ended and the account was deleted." }
+        category_id: { type: [string, "null"], format: uuid }
+        paid_cents: { type: [integer, "null"], format: int64, description: "The real amount. null until it happens." }
+        date: { type: string, format: date, description: "When it should happen in this cycle, or when it did." }
+    Card:
+      type: object
+      required: [account_id, name, limit_cents, free_cents, invoice_cents, closes, due]
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        name: { type: string }
+        limit_cents: { type: [integer, "null"], format: int64 }
+        free_cents: { type: [integer, "null"], format: int64, description: "null when the limit is not known." }
+        invoice_cents: { type: integer, format: int64, description: "The open invoice." }
+        closes: { type: string, format: date }
+        due: { type: string, format: date }
+    Outflow:
+      type: object
+      required: [date, kind, name, amount_cents, final]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date, description: "In the past, when it should have happened already." }
+        kind: { type: string, enum: [fixed, invoice, installment] }
+        name: { type: string }
+        amount_cents: { type: integer, format: int64 }
+        final: { type: boolean, description: "The amount will not change." }
+    Cycle:
+      type: object
+      required: [id, from, to, closes, current, by_card, days_left, plan, totals, left_cents, fixed, cards, outflows]
+      additionalProperties: false
+      properties:
+        id: { $ref: "#/components/schemas/Month" }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        closes: { type: string, format: date, description: "The day after `to`, already in the next cycle." }
+        current: { type: boolean }
+        by_card: { type: boolean, description: "false while no card has a due day, and the cycles are the months of the calendar." }
+        days_left: { type: integer, description: "Today included. 0 in another cycle." }
+        plan:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/CyclePlan"
+        totals: { $ref: "#/components/schemas/Totals" }
+        left_cents: { type: integer, format: int64, description: "How much can still be spent. 0 without a plan." }
+        fixed:
+          type: array
+          items: { $ref: "#/components/schemas/Fixed" }
+        cards:
+          type: array
+          description: Only in the current cycle.
+          items: { $ref: "#/components/schemas/Card" }
+        outflows:
+          type: array
+          description: What will leave the bank accounts until the end of the next cycle. Only in the current one.
+          items: { $ref: "#/components/schemas/Outflow" }
+    PastCycle:
+      type: object
+      required: [id, from, to, plan, totals, left_cents, saved_cents]
+      additionalProperties: false
+      properties:
+        id: { $ref: "#/components/schemas/Month" }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        plan: { $ref: "#/components/schemas/CyclePlan" }
+        totals: { $ref: "#/components/schemas/Totals" }
+        left_cents: { type: integer, format: int64 }
+        saved_cents: { type: integer, format: int64, description: "What was really saved: the plan plus what was left." }

@@ -67,6 +67,8 @@ Observado em arquivos reais de dezembro de 2026:
 | A fatura aberta pode ser exportada | Importar o mesmo ciclo várias vezes é o uso normal |
 | O `FITID` se repete: IOF, estorno e crédito podem usar o da compra | O `FITID` sozinho não serve como chave única |
 | As parcelas trazem `Parcela 2/12` no texto | A primeira importação já cria as parcelas futuras |
+| O período da fatura vai de um fechamento ao outro, 7 dias antes de cada vencimento | A importação ensina o vencimento e os fechamentos |
+| Uma compra da véspera da abertura pode vir na fatura | Vale a fatura em que o banco a pôs, não a data |
 | Parcelas de ciclos anteriores vêm com a data de abertura do ciclo | A data não serve para conciliar parcelas |
 | O pagamento da fatura aparece na conta e no cartão | Cada lado é marcado como transferência, e nenhum conta como gasto |
 | O Pix traz nome, CPF parcial ou CNPJ, banco, agência e conta | O texto é limpo antes de gravar, e só o nome fica |
@@ -96,6 +98,21 @@ mão ao que era. Só a mais recente de cada conta pode ser desfeita, porque uma 
 confirmado parcelas criadas por ela.
 
 O app nunca soma dois lançamentos sozinho. Nada é gravado antes da revisão.
+
+## Ciclo
+
+O pacote `budget` calcula o ciclo sem conhecer o banco de dados. O resultado nunca é gravado: cada
+consulta soma os lançamentos de novo, então uma correção vale em todo lugar na hora.
+
+- **Nome do ciclo:** o mês em que a fatura vence. `2027-01` é o ciclo da fatura que vence em
+  janeiro. Sem cartão, é o mês seguinte ao do calendário, pela mesma conta.
+- **Fechamento:** os conhecidos ficam em `closings`. Os outros saem do vencimento, menos 7 dias.
+- **Ciclo do lançamento:** `transactions.cycle` guarda a fatura dada pelo banco, ou a prevista de
+  uma parcela. Vazio, a data decide. Só a data não basta: a fatura traz compras de antes da
+  abertura, e duas parcelas da mesma compra podem cair entre os mesmos dois fechamentos.
+- **Valores com início:** renda, valor a guardar e gastos fixos são gravados com o ciclo em que
+  passam a valer.
+- **Hoje** vem do aparelho, que sabe onde a pessoa está.
 
 ## Offline
 

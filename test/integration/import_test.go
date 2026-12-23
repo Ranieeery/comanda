@@ -56,6 +56,7 @@ func (r reviewed) confirm() fields {
 		if match, ok := item["match"].(map[string]any); ok {
 			chosen["action"], chosen["transaction_id"] = "link", match["transaction_id"]
 			chosen["kind"], chosen["category_id"] = match["kind"], match["category_id"]
+			chosen["fixed_id"] = match["fixed_id"]
 		}
 		items = append(items, chosen)
 	}
@@ -272,7 +273,7 @@ func TestCategoryIsRememberedByStore(t *testing.T) {
 	c, _, _ := twoUsers(t)
 	card := c.account("credit_card", "Cartão")
 	suggested := func(description string) any {
-		return call[fields](c, http.StatusOK, "GET", "/api/suggestion?description="+description, nil)["category_id"]
+		return call[fields](c, http.StatusOK, "GET", "/api/suggestion?date=2026-12-01&description="+description, nil)["category_id"]
 	}
 	categories := call[[]store.Category](c, http.StatusOK, "GET", "/api/categories", nil)
 	if got := suggested("Padaria"); got != nil {
@@ -435,7 +436,7 @@ func TestImportsAreIsolated(t *testing.T) {
 			if got := call[[]store.Plan](bia, http.StatusOK, "GET", "/api/plans?from=2026-01-01", nil); len(got) != 0 {
 				t.Errorf("Bia sees %+v", got)
 			}
-			if got := call[fields](bia, http.StatusOK, "GET", "/api/suggestion?description=padaria+exemplo", nil); got["category_id"] != nil {
+			if got := call[fields](bia, http.StatusOK, "GET", "/api/suggestion?date=2026-12-01&description=padaria+exemplo", nil); got["category_id"] != nil {
 				t.Errorf("Bia is offered %v", got)
 			}
 			before := everything(t, db)

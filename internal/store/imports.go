@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Ranieeery/comanda/internal/budget"
 	"github.com/Ranieeery/comanda/internal/date"
 	"github.com/Ranieeery/comanda/internal/statement"
 )
@@ -48,6 +49,7 @@ type ImportItem struct {
 	Kind          string                 `json:"kind"`
 	Description   string                 `json:"description"`
 	Installment   *statement.Installment `json:"installment"`
+	FixedID       *uuid.UUID             `json:"fixed_id"`
 }
 
 // Background is what the review of a statement needs to know.
@@ -55,10 +57,11 @@ type Background struct {
 	Known      map[string]bool // keys of entries that were already imported
 	Recorded   []statement.Recorded
 	Categories map[string]uuid.UUID // last one of each store
+	Fixed      map[string]uuid.UUID // the fixed expense that each entry seems to pay, by key
 }
 
 func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, file statement.Statement) (Background, error) {
-	b := Background{Known: map[string]bool{}, Categories: map[string]uuid.UUID{}}
+	b := Background{Known: map[string]bool{}, Categories: map[string]uuid.UUID{}, Fixed: map[string]uuid.UUID{}}
 	keys, stores := make([]string, len(file.Items)), make([]string, len(file.Items))
 	from, to := file.From, file.To
 	for i, item := range file.Items {
@@ -85,7 +88,7 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 		}
 
 		rows, err = tx.Query(ctx, `
-			SELECT t.id, t.date, t.amount_cents, t.description, t.store, t.kind, t.category_id, t.expected, t.installment, p.count
+			SELECT t.id, t.date, t.amount_cents, t.description, t.store, t.kind, t.category_id, t.fixed_id, t.expected, t.installment, p.count
 			FROM transactions t LEFT JOIN plans p ON p.user_id = t.user_id AND p.id = t.plan_id
 			WHERE t.user_id = $1 AND t.account_id = $2 AND (t.plan_id IS NOT NULL OR t.date BETWEEN $3 AND $4)
 				AND NOT EXISTS (SELECT FROM import_entries e WHERE e.user_id = t.user_id AND e.transaction_id = t.id)
@@ -95,13 +98,34 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 		}
 		b.Recorded, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r statement.Recorded, err error) {
 			var number, count *int
-			err = row.Scan(&r.ID, &r.Date, &r.AmountCents, &r.Description, &r.Store, &r.Kind, &r.CategoryID, &r.Expected, &number, &count)
+			err = row.Scan(&r.ID, &r.Date, &r.AmountCents, &r.Description, &r.Store, &r.Kind, &r.CategoryID, &r.FixedID, &r.Expected, &number, &count)
 			if number != nil {
 				r.Installment = &statement.Installment{Number: *number, Count: *count}
 			}
 			return r, err
 		})
-		return err
+		if err != nil {
+			return err
+		}
+
+		g, err := newGuesser(ctx, tx, userID, from, stores)
+		if err != nil {
+			return err
+		}
+		invoice, isInvoice := budget.Invoice(file.From, file.To)
+		for _, item := range file.Items {
+			if b.Known[item.Key] || item.Kind != statement.Expense || item.Installment != nil {
+				continue
+			}
+			cycle := g.main.Of(item.Date)
+			if file.AccountKind == statement.CreditCard && isInvoice {
+				cycle = invoice
+			}
+			if id := g.guess(item.Store, cycle); id != nil {
+				b.Fixed[item.Key] = *id
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return b, err
@@ -128,10 +152,14 @@ func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (c
 		if created = tag.RowsAffected() == 1; !created {
 			return nil
 		}
+		cycle, err := learnInvoice(ctx, tx, userID, in)
+		if err != nil {
+			return err
+		}
 		simple := &pgx.Batch{} // most of a statement goes in one trip to the database
 		for _, item := range in.Items {
 			if item.Action == ActionLink || (item.Action == ActionCreate && item.Installment != nil) {
-				if err := importItem(ctx, tx, userID, in, item); err != nil {
+				if err := importItem(ctx, tx, userID, in, item, cycle); err != nil {
 					return err
 				}
 				continue
@@ -140,11 +168,14 @@ func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (c
 			if item.Action == ActionCreate {
 				id = new(uuid.NewV7())
 				simple.Queue(insertItem, userID, in.AccountID, item.CategoryID, item.Date, item.AmountCents, item.Kind,
-					item.Description, statement.Store(item.Description), nil, nil, id)
+					item.Description, statement.Store(item.Description), nil, nil, id, cycle, item.FixedID)
 			}
 			simple.Queue(insertEntry, userID, in.AccountID, item.Key, in.ID, item.Action, id, nil)
 		}
-		return tx.SendBatch(ctx, simple).Close()
+		if err := tx.SendBatch(ctx, simple).Close(); err != nil {
+			return err
+		}
+		return placeInstallments(ctx, tx, userID, in.AccountID)
 	})
 	return created, known(err)
 }
@@ -159,18 +190,18 @@ func lockAccount(ctx context.Context, tx pgx.Tx, userID, accountID uuid.UUID) er
 }
 
 // importItem records what depends on something recorded before: a link or an instalment.
-func importItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem) error {
+func importItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem, cycle *date.Month) error {
 	id := item.TransactionID
 	var before []byte
 	var err error
 	if item.Action == ActionLink {
-		before, err = linkItem(ctx, tx, userID, in, item)
+		before, err = linkItem(ctx, tx, userID, in, item, cycle)
 	} else {
 		id = new(uuid.NewV7())
 		var plan uuid.UUID
 		if plan, err = planFor(ctx, tx, userID, in, item); err == nil {
 			_, err = tx.Exec(ctx, insertItem, userID, in.AccountID, item.CategoryID, item.Date, item.AmountCents, item.Kind,
-				item.Description, statement.Store(item.Description), plan, item.Installment.Number, id)
+				item.Description, statement.Store(item.Description), plan, item.Installment.Number, id, cycle, nil)
 		}
 	}
 	if err != nil {
@@ -181,8 +212,8 @@ func importItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput
 }
 
 const insertItem = `
-	INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, kind, description, store, plan_id, installment, id)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`
+	INSERT INTO transactions (user_id, account_id, category_id, date, amount_cents, kind, description, store, plan_id, installment, id, cycle, fixed_id)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`
 
 const insertEntry = `
 	INSERT INTO import_entries (user_id, account_id, key, import_id, action, transaction_id, before)
@@ -219,11 +250,12 @@ func startPlan(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput,
 }
 
 // linkItem takes the date and the amount from the bank, and keeps what the user wrote.
-func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem) (before []byte, err error) {
+func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, item ImportItem, cycle *date.Month) (before []byte, err error) {
 	var hasPlan bool
 	err = tx.QueryRow(ctx, `
 		SELECT jsonb_build_object('date', date, 'amount_cents', amount_cents, 'kind', kind, 'store', store, 'category_id', category_id,
-			'plan_id', plan_id, 'installment', installment, 'expected', expected), plan_id IS NOT NULL
+			'plan_id', plan_id, 'installment', installment, 'expected', expected,
+			'cycle', cycle, 'fixed_id', fixed_id), plan_id IS NOT NULL
 		FROM transactions WHERE user_id = $1 AND id = $2 AND account_id = $3 AND (amount_cents < 0) = ($4::bigint < 0) FOR UPDATE`,
 		userID, item.TransactionID, in.AccountID, item.AmountCents).Scan(&before, &hasPlan)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -232,10 +264,14 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 	if err != nil {
 		return nil, err
 	}
+	fixed := item.FixedID
+	if hasPlan || item.Installment != nil {
+		fixed = nil
+	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, expected = false, updated_at = now()
+		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, cycle = $8, fixed_id = $9, expected = false, updated_at = now()
 		WHERE user_id = $1 AND id = $2`,
-		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind); err != nil {
+		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind, cycle, fixed); err != nil {
 		return nil, err
 	}
 	if item.Installment == nil || hasPlan {
@@ -266,7 +302,8 @@ func (s *Store) Imports(ctx context.Context, userID uuid.UUID) ([]Import, error)
 func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 	return s.as(ctx, userID, func(tx pgx.Tx) error {
 		var account uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT account_id FROM imports WHERE user_id = $1 AND id = $2`, userID, id).Scan(&account)
+		var was *learned
+		err := tx.QueryRow(ctx, `SELECT account_id, learned FROM imports WHERE user_id = $1 AND id = $2`, userID, id).Scan(&account, &was)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -290,6 +327,8 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 				date = (e.before->>'date')::date, amount_cents = (e.before->>'amount_cents')::bigint, store = e.before->>'store', kind = e.before->>'kind',
 				category_id = (SELECT c.id FROM categories c WHERE c.user_id = $1 AND c.id = (e.before->>'category_id')::uuid),
 				plan_id = (e.before->>'plan_id')::uuid, installment = (e.before->>'installment')::smallint,
+				cycle = (e.before->>'cycle')::date,
+				fixed_id = (SELECT f.id FROM fixed_expenses f WHERE f.user_id = $1 AND f.id = (e.before->>'fixed_id')::uuid),
 				expected = (e.before->>'expected')::boolean, updated_at = now()
 			FROM import_entries e
 			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = t.id`, `
@@ -302,6 +341,13 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 				return err
 			}
 		}
-		return nil
+		if err := forget(ctx, tx, userID, account, was); err != nil {
+			return err
+		}
+		// The calendar may be another by now, so the instalments to come find their invoices again.
+		if _, err := tx.Exec(ctx, `UPDATE transactions SET cycle = NULL WHERE user_id = $1 AND account_id = $2 AND expected`, userID, account); err != nil {
+			return err
+		}
+		return placeInstallments(ctx, tx, userID, account)
 	})
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Transaction } from '../api/client'
-import { dayTitle, monthBounds, monthName, shiftMonth, shortMonth, today } from './dates'
+import type { Cycle, Fixed, Transaction } from '../api/client'
+import { inCycle, leftAfter } from './cycle'
+import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
 import { amount, money, typedCents } from './money'
-import { summarize } from './summary'
+import { byCategory } from './summary'
 
 describe('money', () => {
   it('formats cents', () => {
@@ -28,8 +29,7 @@ describe('dates', () => {
   it('moves between months', () => {
     expect(shiftMonth('2026-12', 1)).toBe('2027-01')
     expect(shiftMonth('2027-01', -1)).toBe('2026-12')
-    expect(monthBounds('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' })
-    expect(monthBounds('2026-12')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
+    expect(shiftDay('2028-03-01', -1)).toBe('2028-02-29')
   })
   it('names days and months', () => {
     expect(dayTitle('2026-12-22', '2026-12-22')).toBe('Hoje, 22 de dezembro')
@@ -38,28 +38,55 @@ describe('dates', () => {
     expect(monthName('2026-12', '2026-12-22')).toBe('dezembro')
     expect(monthName('2025-12', '2026-12-22')).toBe('dezembro de 2025')
     expect(shortMonth('2027-02')).toBe('fev')
+    expect(dayName('2027-01-05', '2026-12-22')).toBe('5 de janeiro de 2027')
+    expect(periodName({ from: '2026-11-24', to: '2026-12-24' }, '2026-12-22')).toBe('24 nov a 24 dez')
+    expect(periodName({ from: '2026-12-25', to: '2027-01-24' }, '2026-12-22')).toBe('25 dez a 24 jan')
+    expect(periodName({ from: '2025-11-24', to: '2025-12-24' }, '2026-12-22')).toBe('24 nov a 24 dez de 2025')
+    expect(periodName({ from: '2026-12-01', to: '2026-12-31' }, '2026-12-22')).toBe('dezembro')
   })
 })
 
 describe('summary', () => {
   const spend = (cents: number, category: string | null = null, kind?: Transaction['kind']): Transaction => ({
     id: '', account_id: '', category_id: category, date: '2026-12-01', amount_cents: cents, description: '',
-    kind: kind ?? (cents < 0 ? 'expense' : 'income'), installment: null, expected: false,
+    kind: kind ?? (cents < 0 ? 'expense' : 'income'), fixed_id: null, installment: null, expected: false,
   })
-  it('separates what came in from what went out, by category', () => {
-    const got = summarize([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [{ id: 'a', name: 'Mercado' }])
-    expect(got).toEqual({ spent: 460, received: 500_000, slices: [{ name: 'Sem categoria', cents: 310 }, { name: 'Mercado', cents: 150 }] })
+  it('adds up each category, without what came in', () => {
+    const got = byCategory([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [{ id: 'a', name: 'Mercado' }])
+    expect(got).toEqual([{ name: 'Sem categoria', cents: 310 }, { name: 'Mercado', cents: 150 }])
   })
   it('subtracts refunds and leaves transfers out', () => {
-    const got = summarize([spend(-1000, 'a'), spend(300, 'a', 'refund'), spend(-5000, null, 'transfer'), spend(5000, null, 'transfer'), spend(200, 'b', 'refund')],
+    const got = byCategory([spend(-1000, 'a'), spend(300, 'a', 'refund'), spend(-5000, null, 'transfer'), spend(5000, null, 'transfer'), spend(200, 'b', 'refund')],
       [{ id: 'a', name: 'Mercado' }, { id: 'b', name: 'Lazer' }])
-    expect(got).toEqual({ spent: 500, received: 0, slices: [{ name: 'Mercado', cents: 700 }] })
+    expect(got).toEqual([{ name: 'Mercado', cents: 700 }])
   })
-  it('groups the smallest ones, and the parts always add up to the total', () => {
+  it('groups the smallest ones', () => {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
-    const { spent, slices } = summarize(ids.map((id, i) => spend(-(i + 1), id)), ids.map((id) => ({ id, name: id })))
+    const slices = byCategory(ids.map((id, i) => spend(-(i + 1), id)), ids.map((id) => ({ id, name: id })))
     expect(slices).toHaveLength(6)
     expect(slices.at(-1)).toEqual({ name: 'Outras', cents: 3 })
-    expect(slices.reduce((sum, s) => sum + s.cents, 0)).toBe(spent)
+    expect(slices.reduce((sum, s) => sum + s.cents, 0)).toBe(28)
+  })
+})
+
+describe('cycle', () => {
+  const cycle = { current: true, from: '2026-11-24', to: '2026-12-24', left_cents: 50_000, plan: { income_cents: 1, save_cents: 0 } } as Cycle
+  const purchase = { cents: 10_000, count: 1, current: 1, date: '2026-12-22' }
+  it('tells what is left after a purchase', () => {
+    expect(leftAfter(cycle, purchase)).toBe(40_000)
+    expect(leftAfter(cycle, { ...purchase, count: 3 })).toBe(50_000 - 3_334)
+    expect(leftAfter(cycle, { ...purchase, count: 3, current: 2 })).toBe(50_000 - 3_333)
+    const bill = { amount_cents: 12_000, paid_cents: null } as Fixed
+    expect(leftAfter(cycle, { ...purchase, fixed: bill })).toBe(52_000) // cheaper than planned
+    expect(leftAfter(cycle, { ...purchase, fixed: { ...bill, paid_cents: 1 } })).toBe(40_000)
+  })
+  it('does not answer for another cycle, or without an income', () => {
+    expect(leftAfter(cycle, { ...purchase, date: '2026-12-25' })).toBeNull()
+    expect(leftAfter({ ...cycle, plan: null }, purchase)).toBeNull()
+    expect(leftAfter(cycle, { ...purchase, cents: 0 })).toBeNull()
+  })
+  it('names the invoice by its due month', () => {
+    expect(inCycle('2027-01', true, '2026-12-22')).toBe('na fatura de janeiro de 2027')
+    expect(inCycle('2027-01', false, '2026-12-22')).toBe('em dezembro')
   })
 })

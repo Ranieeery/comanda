@@ -137,6 +137,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{id}/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the due day and the limit of a card. null means not known. */
+        put: operations["setCard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How much can still be spent, and everything that explains it. */
+        get: operations["getCycle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cycles/past": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPastCycles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cycles/{cycle}/closing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle: components["parameters"]["Cycle"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct when the invoice of a cycle closes. */
+        put: operations["setClosing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cycles/{cycle}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle: components["parameters"]["Cycle"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the income and what to save, from this cycle on. */
+        put: operations["setPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fixed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a fixed expense. Safe to repeat with the same ID. */
+        post: operations["createFixed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fixed/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a fixed expense. The amount changes from the given cycle on. */
+        put: operations["updateFixed"];
+        post?: never;
+        /** End a fixed expense from the given cycle on. What it paid before stays. */
+        delete: operations["endFixed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -179,6 +306,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The transactions of a cycle, or of a period. */
         get: operations["listTransactions"];
         put?: never;
         /** Record a transaction. Safe to repeat with the same ID. */
@@ -214,7 +342,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The category last given to a purchase in the same store. */
+        /** What was last chosen for a purchase in the same store. */
         get: operations["suggestCategory"];
         put?: never;
         post?: never;
@@ -361,11 +489,17 @@ export interface components {
             kind: components["schemas"]["AccountKind"];
             name: string;
         };
+        /** @example 2026-12 */
+        Month: string;
         Account: {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["AccountKind"];
             name: string;
+            /** @description Of the invoice of a card. */
+            due_day: number | null;
+            /** Format: int64 */
+            limit_cents: number | null;
         };
         Category: {
             /** Format: uuid */
@@ -405,6 +539,11 @@ export interface components {
             /** @description Without it, the sign of the amount decides between expense and income. */
             kind?: components["schemas"]["Kind"];
             description: string;
+            /**
+             * Format: uuid
+             * @description The fixed expense that it pays.
+             */
+            fixed_id?: string | null;
         };
         NewTransaction: {
             /**
@@ -422,6 +561,11 @@ export interface components {
             /** @description Without it, the sign of the amount decides between expense and income. */
             kind?: components["schemas"]["Kind"];
             description: string;
+            /**
+             * Format: uuid
+             * @description The fixed expense that it pays.
+             */
+            fixed_id?: string | null;
         };
         Transaction: {
             /** Format: uuid */
@@ -435,6 +579,8 @@ export interface components {
             amount_cents: components["schemas"]["AmountCents"];
             kind: components["schemas"]["Kind"];
             description: string;
+            /** Format: uuid */
+            fixed_id: string | null;
             installment: null | {
                 /** Format: uuid */
                 plan_id: string;
@@ -486,6 +632,7 @@ export interface components {
                 /** Format: int64 */
                 amount_cents: number;
                 expected: boolean;
+                cycle: components["schemas"]["Month"];
             }[];
         };
         Review: {
@@ -512,6 +659,11 @@ export interface components {
             description: string;
             /** Format: uuid */
             category_id: string | null;
+            /**
+             * Format: uuid
+             * @description The fixed expense that it seems to pay.
+             */
+            fixed_id: string | null;
             installment: null | components["schemas"]["Installment"];
             match: null | {
                 /** Format: uuid */
@@ -523,6 +675,8 @@ export interface components {
                 kind: components["schemas"]["Kind"];
                 /** Format: uuid */
                 category_id: string | null;
+                /** Format: uuid */
+                fixed_id: string | null;
                 expected: boolean;
                 /** @description When false, ask the user. */
                 sure: boolean;
@@ -556,6 +710,8 @@ export interface components {
                 amount_cents: components["schemas"]["AmountCents"];
                 kind: components["schemas"]["Kind"];
                 description: string;
+                /** Format: uuid */
+                fixed_id?: string | null;
                 installment?: null | components["schemas"]["Installment"];
             }[];
         };
@@ -575,6 +731,154 @@ export interface components {
             ignored: number;
             /** @description The only one of its account that can be undone. */
             latest: boolean;
+        };
+        CyclePlan: {
+            /** Format: int64 */
+            income_cents: number;
+            /** Format: int64 */
+            save_cents: number;
+        };
+        /** @description What was spent, by kind of expense. A refund reduces the kind of its purchase. */
+        Totals: {
+            /**
+             * Format: int64
+             * @description The real amounts, and the planned ones of what did not happen yet.
+             */
+            fixed_cents: number;
+            /** Format: int64 */
+            installments_cents: number;
+            /** Format: int64 */
+            occasional_cents: number;
+            /**
+             * Format: int64
+             * @description Only for information. The income of the plan is the one that counts.
+             */
+            received_cents: number;
+        };
+        FixedInput: {
+            name: string;
+            /** Format: int64 */
+            amount_cents: number;
+            /** @description The real amount changes from month to month. */
+            estimated: boolean;
+            day: number;
+            /**
+             * Format: uuid
+             * @description The account or card that pays it.
+             */
+            account_id: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            from: components["schemas"]["Month"];
+        };
+        Fixed: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description The planned amount.
+             */
+            amount_cents: number;
+            estimated: boolean;
+            day: number;
+            /**
+             * Format: uuid
+             * @description null when it ended and the account was deleted.
+             */
+            account_id: string | null;
+            /** Format: uuid */
+            category_id: string | null;
+            /**
+             * Format: int64
+             * @description The real amount. null until it happens.
+             */
+            paid_cents: number | null;
+            /**
+             * Format: date
+             * @description When it should happen in this cycle, or when it did.
+             */
+            date: string;
+        };
+        Card: {
+            /** Format: uuid */
+            account_id: string;
+            name: string;
+            /** Format: int64 */
+            limit_cents: number | null;
+            /**
+             * Format: int64
+             * @description null when the limit is not known.
+             */
+            free_cents: number | null;
+            /**
+             * Format: int64
+             * @description The open invoice.
+             */
+            invoice_cents: number;
+            /** Format: date */
+            closes: string;
+            /** Format: date */
+            due: string;
+        };
+        Outflow: {
+            /**
+             * Format: date
+             * @description In the past, when it should have happened already.
+             */
+            date: string;
+            /** @enum {string} */
+            kind: "fixed" | "invoice" | "installment";
+            name: string;
+            /** Format: int64 */
+            amount_cents: number;
+            /** @description The amount will not change. */
+            final: boolean;
+        };
+        Cycle: {
+            id: components["schemas"]["Month"];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /**
+             * Format: date
+             * @description The day after `to`, already in the next cycle.
+             */
+            closes: string;
+            current: boolean;
+            /** @description false while no card has a due day, and the cycles are the months of the calendar. */
+            by_card: boolean;
+            /** @description Today included. 0 in another cycle. */
+            days_left: number;
+            plan: null | components["schemas"]["CyclePlan"];
+            totals: components["schemas"]["Totals"];
+            /**
+             * Format: int64
+             * @description How much can still be spent. 0 without a plan.
+             */
+            left_cents: number;
+            fixed: components["schemas"]["Fixed"][];
+            /** @description Only in the current cycle. */
+            cards: components["schemas"]["Card"][];
+            /** @description What will leave the bank accounts until the end of the next cycle. Only in the current one. */
+            outflows: components["schemas"]["Outflow"][];
+        };
+        PastCycle: {
+            id: components["schemas"]["Month"];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            plan: components["schemas"]["CyclePlan"];
+            totals: components["schemas"]["Totals"];
+            /** Format: int64 */
+            left_cents: number;
+            /**
+             * Format: int64
+             * @description What was really saved: the plan plus what was left.
+             */
+            saved_cents: number;
         };
     };
     responses: {
@@ -611,6 +915,7 @@ export interface components {
     };
     parameters: {
         ID: string;
+        Cycle: components["schemas"]["Month"];
     };
     requestBodies: never;
     headers: never;
@@ -847,6 +1152,231 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    setCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    due_day: number | null;
+                    /** Format: int64 */
+                    limit_cents: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCycle: {
+        parameters: {
+            query: {
+                today: string;
+                /** @description Another cycle, instead of the one that has today. */
+                id?: components["schemas"]["Month"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cycle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cycle"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPastCycles: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cycles that ended since the first plan, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastCycle"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setClosing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle: components["parameters"]["Cycle"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    closes: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It does not fit between the closings around it, or there is no card with a due day */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cycle: components["parameters"]["Cycle"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CyclePlan"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createFixed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    /** Format: int64 */
+                    amount_cents: number;
+                    estimated: boolean;
+                    day: number;
+                    /** Format: uuid */
+                    account_id: string;
+                    /** Format: uuid */
+                    category_id?: string | null;
+                    from: components["schemas"]["Month"];
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateFixed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixedInput"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    endFixed: {
+        parameters: {
+            query: {
+                from: components["schemas"]["Month"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listCategories: {
         parameters: {
             query?: never;
@@ -945,10 +1475,12 @@ export interface operations {
     };
     listTransactions: {
         parameters: {
-            query: {
-                from: string;
-                /** @description Included in the answer. At most 366 days after `from`. */
-                to: string;
+            query?: {
+                cycle?: components["schemas"]["Month"];
+                /** @description Needed without a cycle. */
+                from?: string;
+                /** @description Needed without a cycle. Included in the answer. At most 366 days after `from`. */
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -1054,6 +1586,7 @@ export interface operations {
         parameters: {
             query: {
                 description: string;
+                date: string;
             };
             header?: never;
             path?: never;
@@ -1070,6 +1603,11 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         category_id: string | null;
+                        /**
+                         * Format: uuid
+                         * @description A fixed expense not paid yet in the cycle.
+                         */
+                        fixed_id: string | null;
                     };
                 };
             };

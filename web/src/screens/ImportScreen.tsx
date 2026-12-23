@@ -1,7 +1,7 @@
 import { type ChangeEvent, useRef, useState } from 'react'
 
-import { ApiError, type Import, type NewImport, type Review, type ReviewItem } from '../api/client'
-import { useAccounts, useCategories, useImport, useImports, useReviewImport, useUndoImport } from '../api/queries'
+import { ApiError, type Fixed, type Import, type NewImport, type Review, type ReviewItem } from '../api/client'
+import { useAccounts, useCategories, useCycle, useImport, useImports, useReviewImport, useUndoImport } from '../api/queries'
 import { Problem } from '../components/Dialog'
 import { NameDialog } from '../components/NameDialog'
 import type { ToastMessage } from '../components/Toast'
@@ -13,9 +13,11 @@ type Notify = (message: ToastMessage) => void
 const maxFile = 1 << 20
 
 /** What the user decided about an entry, on top of what the review proposed. */
-type Decision = { ignore?: boolean; separate?: boolean; category?: string }
+type Decision = { ignore?: boolean; separate?: boolean; choice?: string }
 
+// The same field chooses a category, a fixed expense or a transfer.
 const transferOption = 'transfer'
+const fixedOption = (id: string) => `fixed ${id}`
 
 export function ImportScreen({ now, notify }: { now: string; notify: Notify }) {
   const accounts = useAccounts()
@@ -106,6 +108,7 @@ type ReviewProps = { review: Review; now: string; notify: Notify; done: () => vo
 
 function ReviewList({ review, now, notify, done, again }: ReviewProps) {
   const categories = useCategories().data ?? []
+  const fixed = useCycle(now).data?.fixed ?? []
   const save = useImport()
   // One ID per content: a repeated attempt does not import twice, and a corrected one is another.
   const id = useRef<{ content: string; id: string }>(undefined)
@@ -120,22 +123,25 @@ function ReviewList({ review, now, notify, done, again }: ReviewProps) {
   // When it is the same purchase, what was chosen before is the starting point.
   const base = (item: ReviewItem) => (item.match && !decisions[item.key]?.separate ? item.match : item)
   const chosen = (item: ReviewItem) => {
-    const { kind, category_id } = base(item)
-    return decisions[item.key]?.category ?? (kind === 'transfer' ? transferOption : (category_id ?? ''))
+    const { kind, category_id, fixed_id } = base(item)
+    return decisions[item.key]?.choice ?? (kind === 'transfer' ? transferOption : fixed_id ? fixedOption(fixed_id) : (category_id ?? ''))
   }
 
   function submit() {
     const items: NewImport['items'] = review.items.map((entry) => {
       const { match, ...item } = entry
       const decision = decisions[item.key] ?? {}
-      const category = chosen(entry)
-      const { kind } = base(entry)
-      const transfer = category === transferOption
+      const choice = chosen(entry)
+      const { kind, category_id } = base(entry)
+      const transfer = choice === transferOption
+      const fixed_id = choice.startsWith(fixedOption('')) ? choice.slice(fixedOption('').length) : null
+      const category = fixed_id ? (category_id ?? fixed.find((f) => f.id === fixed_id)?.category_id) : choice
       const plain = item.amount_cents < 0 ? 'expense' : review.account_kind === 'credit_card' ? 'refund' : 'income'
       return {
         ...item,
         kind: transfer ? 'transfer' : kind === 'transfer' ? plain : kind,
         category_id: transfer ? null : category || null,
+        fixed_id,
         action: decision.ignore ? 'ignore' : match && !decision.separate ? 'link' : 'create',
         transaction_id: match && !decision.ignore && !decision.separate ? match.transaction_id : null,
       }
@@ -155,7 +161,7 @@ function ReviewList({ review, now, notify, done, again }: ReviewProps) {
   }
 
   const row = (item: ReviewItem) => (
-    <Row key={item.key} item={item} now={now} decision={decisions[item.key] ?? {}} category={chosen(item)} categories={categories} decide={(change) => decide(item.key, change)} />
+    <Row key={item.key} item={item} now={now} decision={decisions[item.key] ?? {}} choice={chosen(item)} categories={categories} fixed={fixed} decide={(change) => decide(item.key, change)} />
   )
   if (!review.items.length) {
     return (
@@ -211,12 +217,14 @@ type RowProps = {
   item: ReviewItem
   now: string
   decision: Decision
-  category: string
+  choice: string
   categories: { id: string; name: string }[]
+  fixed: Fixed[]
   decide: (change: Decision) => void
 }
 
-function Row({ item, now, decision, category, categories, decide }: RowProps) {
+function Row({ item, now, decision, choice, categories, fixed, decide }: RowProps) {
+  const suggested = item.match?.fixed_id ?? item.fixed_id
   const coming = item.installment && !item.match?.expected ? item.installment.count - item.installment.number : 0
   return (
     <li className={decision.ignore ? 'review out' : 'review'}>
@@ -229,7 +237,7 @@ function Row({ item, now, decision, category, categories, decide }: RowProps) {
             {item.kind === 'refund' && ', estorno'}
           </small>
         </span>
-        <span className={item.amount_cents > 0 && category !== transferOption ? 'in' : undefined}>
+        <span className={item.amount_cents > 0 && choice !== transferOption ? 'in' : undefined}>
           {item.amount_cents > 0 && '+'}
           {money(Math.abs(item.amount_cents))}
         </span>
@@ -252,11 +260,19 @@ function Row({ item, now, decision, category, categories, decide }: RowProps) {
       )}
       <div className="choice">
         {!decision.ignore && (
-          <select aria-label={`Categoria de ${item.description}`} value={category} onChange={(e) => decide({ category: e.target.value })}>
+          <select aria-label={`Categoria ou gasto fixo de ${item.description}`} value={choice} onChange={(e) => decide({ choice: e.target.value })}>
             <option value="">Sem categoria</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
+            {!item.installment && item.kind !== 'income' && (fixed.length > 0 || suggested) && (
+              <optgroup label="Gastos fixos">
+                {fixed.map((f) => (
+                  <option key={f.id} value={fixedOption(f.id)}>{f.name}</option>
+                ))}
+                {suggested && !fixed.some((f) => f.id === suggested) && <option value={fixedOption(suggested)}>Gasto fixo encerrado</option>}
+              </optgroup>
+            )}
             {!item.installment && <option value={transferOption}>Entre minhas contas (não é gasto)</option>}
           </select>
         )}

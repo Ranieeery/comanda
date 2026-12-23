@@ -34,9 +34,14 @@ O app deve responder, em 5 segundos:
 
 ### Ciclo
 
-- O fechamento do cartão principal define o ciclo, inclusive para Pix e débito.
-- Uma compra feita depois do fechamento pesa no ciclo seguinte.
-- A data de fechamento pode ser editada em cada fatura.
+- O fechamento do cartão principal define o ciclo, inclusive para Pix e débito. O principal é o
+  mais antigo com vencimento informado.
+- A fatura fecha 7 dias antes do vencimento. Importar uma fatura ensina o vencimento e as datas
+  certas, e o fechamento do ciclo atual também pode ser editado.
+- Uma compra feita no dia do fechamento já pesa no ciclo seguinte.
+- Quando o banco põe a compra numa fatura, vale a fatura, não a data. Cada parcela futura do
+  cartão fica na sua própria fatura.
+- Sem vencimento informado, o ciclo é o mês do calendário.
 
 ### Posso gastar
 
@@ -44,11 +49,15 @@ O app deve responder, em 5 segundos:
 renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocasionais
 ```
 
-- A renda é fixa. O valor a guardar é configurável.
+- A renda é fixa e o valor a guardar é configurável. Os dois valem a partir do ciclo em que são
+  mudados, sem mexer nos anteriores. As entradas lançadas são só informação.
+- Um estorno reduz o tipo de gasto que ele desfaz.
 - Só entra a sua parte de cada gasto. O que está na comanda de outra pessoa fica fora.
 - A compra pesa quando é feita, não quando a fatura vence.
 - Pagamento de fatura e movimento entre contas próprias são transferências, nunca gastos.
-- Uma tela separada mostra o que sai da conta e quando, incluindo as faturas.
+- Uma tela separada mostra o que sai da conta e quando, incluindo as faturas, até o fim do
+  próximo ciclo.
+- Ao lançar uma compra, o app mostra antes quanto ainda dará para gastar.
 
 **Virada do ciclo.** O número recomeça do zero. A sobra soma ao que foi guardado e o estouro
 desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
@@ -63,6 +72,8 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 - O usuário informa o limite, porque ele não vem no OFX.
 - Tudo o que está no cartão ocupa o limite, inclusive parcelas futuras e compras de outras
   pessoas.
+- Uma fatura fechada ocupa o limite até o vencimento. Depois dele, o app a considera paga.
+  Um pagamento feito antes do fechamento não é descontado.
 - Para uma compra no crédito, vale o menor entre "posso gastar" e "limite livre".
 
 ### Parcelas
@@ -75,7 +86,9 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 ### Gastos fixos
 
 - Podem ter valor certo ou estimado, como a conta de luz.
-- A estimativa vale até o valor real chegar.
+- O valor previsto conta desde o início do ciclo, até o real ser lançado e tomar o lugar dele.
+- O app sugere o gasto fixo pela última escolha naquela loja ou pelo nome, uma vez por ciclo.
+- Mudar o valor ou encerrar vale do ciclo atual em diante.
 
 ### Comandas
 
@@ -104,7 +117,7 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
   outras cores do talão (rosa, azul, verde) para cada pessoa. O resto da tela é neutro.
 - Abaixo do "posso gastar", o app mostra quanto dá por dia até o fechamento.
 - Títulos usam "Comanda de Ana", sem artigo, porque o app não sabe o gênero da pessoa.
-- Até existir o ciclo, na entrega 3, a tela inicial mostra os gastos do mês do calendário.
+- Sem renda informada, a tela inicial mostra os gastos do ciclo e convida a informar a renda.
 - Interface em português do Brasil.
 
 ## Fora da v1

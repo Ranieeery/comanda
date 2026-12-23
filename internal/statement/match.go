@@ -16,6 +16,7 @@ type Recorded struct {
 	Store       string
 	Kind        string
 	CategoryID  *uuid.UUID
+	FixedID     *uuid.UUID
 	Installment *Installment
 	Expected    bool // an instalment created in advance
 }

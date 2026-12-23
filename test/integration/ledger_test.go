@@ -301,8 +301,8 @@ func usersCannotReachEachOther(t *testing.T, onlyTheCode bool) {
 	}
 
 	for _, path := range []string{"/api/accounts", "/api/categories"} {
-		for _, row := range call[[]struct{ ID, Kind, Name string }](bia, http.StatusOK, "GET", path, nil) {
-			if row.ID == account.ID.String() || row.ID == category.ID.String() {
+		for _, row := range call[[]fields](bia, http.StatusOK, "GET", path, nil) {
+			if row["id"] == account.ID.String() || row["id"] == category.ID.String() {
 				t.Errorf("GET %s shows a row of Ana to Bia", path)
 			}
 		}

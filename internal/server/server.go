@@ -38,6 +38,7 @@ func New(db *store.Store, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.signedIn(s.logout))
 	s.ledgerRoutes(mux)
 	s.importRoutes(mux)
+	s.budgetRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		problem(w, http.StatusNotFound, "no such operation")
 	})

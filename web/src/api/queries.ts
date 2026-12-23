@@ -1,7 +1,7 @@
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { monthBounds } from '../lib/dates'
-import { type Account, api, ApiError, type NewImport, type NewPlan, type NewTransaction, send, type User } from './client'
+import { shiftDay } from '../lib/dates'
+import { type Account, api, ApiError, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewPlan, type NewTransaction, send, type User } from './client'
 
 /** Goes back to the sign-in screen, without the data of who was there. */
 function forgetUser() {
@@ -41,18 +41,29 @@ export const useMe = () =>
 
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: () => send(api.GET('/api/accounts')) })
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: () => send(api.GET('/api/categories')) })
-export const useTransactions = (month: string) =>
+
+/** The cycle that has today, or another one by its ID. */
+export const useCycle = (today: string, id?: string) =>
+  useQuery({ queryKey: ['cycle', today, id], queryFn: () => send(api.GET('/api/cycle', { params: { query: { today, id } } })) })
+export const usePastCycles = (today: string) =>
+  useQuery({ queryKey: ['past', today], queryFn: () => send(api.GET('/api/cycles/past', { params: { query: { today } } })) })
+/** The ID of the cycle that has a day. */
+export const cycleOf = (day: string) => send(api.GET('/api/cycle', { params: { query: { today: day } } })).then((cycle) => cycle.id)
+
+export const useTransactions = (cycle?: string) =>
   useQuery({
-    queryKey: ['transactions', month],
-    queryFn: () => send(api.GET('/api/transactions', { params: { query: monthBounds(month) } })),
+    queryKey: ['transactions', cycle],
+    enabled: !!cycle,
+    queryFn: () => send(api.GET('/api/transactions', { params: { query: { cycle } } })),
   })
 
-/** A change that makes some of the data above stale. */
-function useChange<In, Out>(stale: string[], change: (input: In) => Promise<Out>) {
+/** Almost everything depends on everything else: a purchase changes the cycle, the card and the
+ * instalments. Only what is on the screen is read again at once. */
+function useChange<In, Out>(change: (input: In) => Promise<Out>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: change,
-    onSuccess: () => Promise.all(stale.map((key) => client.invalidateQueries({ queryKey: [key] }))),
+    onSuccess: () => client.invalidateQueries(),
     // The service may have made the change even when the answer is lost, and a refusal often
     // means that something was changed on another device.
     onError: () => void client.invalidateQueries(),
@@ -60,29 +71,36 @@ function useChange<In, Out>(stale: string[], change: (input: In) => Promise<Out>
 }
 
 export const useMethods = () => useQuery({ queryKey: ['methods'], queryFn: () => send(api.GET('/api/auth/methods')) })
-export const useSignIn = () => useChange(['me'], () => send(api.POST('/api/auth/local')))
+export const useSignIn = () => useChange(() => send(api.POST('/api/auth/local')))
 export const useSignOut = () => useMutation({ mutationFn: () => send(api.POST('/api/auth/logout')), onSuccess: forgetUser })
 
-/** Purchases in instalments that still have one from this month on. */
-export const usePlans = (month: string) =>
-  useQuery({ queryKey: ['plans', month], queryFn: () => send(api.GET('/api/plans', { params: { query: { from: monthBounds(month).from } } })) })
+/** Purchases in instalments that still have one from this cycle on. */
+export const usePlans = (cycle?: Cycle) =>
+  useQuery({
+    queryKey: ['plans', cycle?.id, cycle?.from],
+    enabled: !!cycle,
+    queryFn: async () => {
+      // The bank may put in an invoice what is dated some days before it opens.
+      const plans = await send(api.GET('/api/plans', { params: { query: { from: shiftDay(cycle!.from, -40) } } }))
+      return plans.filter((p) => p.installments.some((i) => i.cycle >= cycle!.id))
+    },
+  })
 export const useImports = () => useQuery({ queryKey: ['imports'], queryFn: () => send(api.GET('/api/imports')) })
 
-const money = ['transactions', 'plans']
-export const useCreateTransaction = () => useChange(money, (body: NewTransaction) => send(api.POST('/api/transactions', { body })))
+export const useCreateTransaction = () => useChange((body: NewTransaction) => send(api.POST('/api/transactions', { body })))
 export const useUpdateTransaction = () =>
-  useChange(money, ({ id, ...body }: NewTransaction) => send(api.PUT('/api/transactions/{id}', { params: { path: { id } }, body })))
-export const useDeleteTransaction = () => useChange(money, (id: string) => send(api.DELETE('/api/transactions/{id}', { params: { path: { id } } })))
+  useChange(({ id, ...body }: NewTransaction) => send(api.PUT('/api/transactions/{id}', { params: { path: { id } }, body })))
+export const useDeleteTransaction = () => useChange((id: string) => send(api.DELETE('/api/transactions/{id}', { params: { path: { id } } })))
 
-export const useCreatePlan = () => useChange(money, (body: NewPlan) => send(api.POST('/api/plans', { body })))
-export const useDeletePlan = () => useChange(money, (id: string) => send(api.DELETE('/api/plans/{id}', { params: { path: { id } } })))
+export const useCreatePlan = () => useChange((body: NewPlan) => send(api.POST('/api/plans', { body })))
+export const useDeletePlan = () => useChange((id: string) => send(api.DELETE('/api/plans/{id}', { params: { path: { id } } })))
 export const useEndPlan = () =>
-  useChange(money, ({ id, after }: { id: string; after: string }) =>
+  useChange(({ id, after }: { id: string; after: string }) =>
     send(api.DELETE('/api/plans/{id}/expected', { params: { path: { id }, query: { after } } })))
 
-/** The category last given to the same store. A failure only means no suggestion. */
-export const suggestCategory = (description: string) =>
-  send(api.GET('/api/suggestion', { params: { query: { description } } })).then((found) => found.category_id, () => null)
+/** What was last chosen for the same store. A failure only means no suggestion. */
+export const suggest = (description: string, date: string) =>
+  send(api.GET('/api/suggestion', { params: { query: { description, date } } })).catch(() => ({ category_id: null, fixed_id: null }))
 
 export const useReviewImport = () =>
   useMutation({
@@ -96,16 +114,30 @@ export const useReviewImport = () =>
         }),
       ),
   })
-export const useImport = () => useChange([...money, 'imports'], (body: NewImport) => send(api.POST('/api/imports', { body })))
-export const useUndoImport = () => useChange([...money, 'imports'], (id: string) => send(api.DELETE('/api/imports/{id}', { params: { path: { id } } })))
+export const useImport = () => useChange((body: NewImport) => send(api.POST('/api/imports', { body })))
+export const useUndoImport = () => useChange((id: string) => send(api.DELETE('/api/imports/{id}', { params: { path: { id } } })))
 
-export const useCreateAccount = () => useChange(['accounts'], (body: Omit<Account, 'id'>) => send(api.POST('/api/accounts', { body })))
+export const useCreateAccount = () => useChange((body: Pick<Account, 'kind' | 'name'>) => send(api.POST('/api/accounts', { body })))
 export const useRenameAccount = () =>
-  useChange(['accounts'], ({ id, name }: { id: string; name: string }) => send(api.PUT('/api/accounts/{id}', { params: { path: { id } }, body: { name } })))
-export const useDeleteAccount = () => useChange(['accounts'], (id: string) => send(api.DELETE('/api/accounts/{id}', { params: { path: { id } } })))
+  useChange(({ id, name }: { id: string; name: string }) => send(api.PUT('/api/accounts/{id}', { params: { path: { id } }, body: { name } })))
+export const useSetCard = () =>
+  useChange(({ id, ...body }: Pick<Account, 'id' | 'due_day' | 'limit_cents'>) =>
+    send(api.PUT('/api/accounts/{id}/card', { params: { path: { id } }, body })))
+export const useDeleteAccount = () => useChange((id: string) => send(api.DELETE('/api/accounts/{id}', { params: { path: { id } } })))
 
-export const useCreateCategory = () => useChange(['categories'], (name: string) => send(api.POST('/api/categories', { body: { name } })))
+export const useCreateCategory = () => useChange((name: string) => send(api.POST('/api/categories', { body: { name } })))
 export const useRenameCategory = () =>
-  useChange(['categories'], ({ id, name }: { id: string; name: string }) => send(api.PUT('/api/categories/{id}', { params: { path: { id } }, body: { name } })))
+  useChange(({ id, name }: { id: string; name: string }) => send(api.PUT('/api/categories/{id}', { params: { path: { id } }, body: { name } })))
 export const useDeleteCategory = () =>
-  useChange(['categories', 'transactions'], (id: string) => send(api.DELETE('/api/categories/{id}', { params: { path: { id } } })))
+  useChange((id: string) => send(api.DELETE('/api/categories/{id}', { params: { path: { id } } })))
+
+export const useSetPlan = () =>
+  useChange(({ cycle, ...body }: CyclePlan & { cycle: string }) => send(api.PUT('/api/cycles/{cycle}/plan', { params: { path: { cycle } }, body })))
+export const useSetClosing = () =>
+  useChange(({ cycle, closes }: { cycle: string; closes: string }) =>
+    send(api.PUT('/api/cycles/{cycle}/closing', { params: { path: { cycle } }, body: { closes } })))
+export const useCreateFixed = () => useChange((body: FixedInput & { id: string }) => send(api.POST('/api/fixed', { body })))
+export const useUpdateFixed = () =>
+  useChange(({ id, ...body }: FixedInput & { id: string }) => send(api.PUT('/api/fixed/{id}', { params: { path: { id } }, body })))
+export const useEndFixed = () =>
+  useChange(({ id, from }: { id: string; from: string }) => send(api.DELETE('/api/fixed/{id}', { params: { path: { id }, query: { from } } })))

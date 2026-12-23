@@ -1,0 +1,68 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect } from '@playwright/test'
+
+import { add, choose, open, signIn, test } from './helpers'
+
+// These only read what app.spec.ts left behind, so they can run at the same time.
+test.describe.configure({ mode: 'parallel' })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`every screen is accessible and fits, ${colorScheme}`, async ({ page }, info) => {
+    test.setTimeout(120_000) // many screens and sizes
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const check = async (name: string) => {
+      for (const width of [1360, 390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        const wide = await page.evaluate(() =>
+          [...document.querySelectorAll('main *, dialog *')].filter((e) => !e.closest('.sr') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'SELECT'))).map((e) => `${e.className || e.tagName}: ${e.textContent?.slice(0, 40)}`))
+        expect(wide, `${name} at ${width}`).toEqual([])
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} at ${width}`).toBeLessThanOrEqual(0)
+        await page.screenshot({ path: info.outputPath(`${name}-${width}.png`) })
+      }
+      const { violations } = await new AxeBuilder({ page }).analyze()
+      expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+    }
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
+    await check('sign-in')
+    await signIn(page)
+    for (const [name, title] of [['Início', 'home'], ['Extrato', 'statement'], ['Parcelas', 'plans'], ['Ajustes', 'settings']] as const) {
+      await open(page, name)
+      await expect(page.locator('.row').first()).toBeVisible()
+      await check(title)
+    }
+    for (const [hash, title] of [['plano', 'Plano do ciclo'], ['saidas', 'O que sai da conta'], ['ciclos', 'Ciclos anteriores']] as const) {
+      await page.goto(`/#${hash}`)
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+      await expect(page.getByText('Carregando')).toHaveCount(0)
+      await check(hash)
+    }
+    await page.goto('/#plano')
+    for (const name of [/^Renda/, /^Fechamento/, 'Adicionar gasto fixo', /^Aluguel/]) {
+      await page.getByRole('button', { name }).click()
+      await check(String(name).replace(/\W/g, ''))
+      await page.keyboard.press('Escape')
+    }
+    await open(page, 'Ajustes')
+    await page.getByRole('button', { name: /^Cartão / }).click()
+    await check('card')
+    await page.keyboard.press('Escape')
+    await add(page).click()
+    await page.getByLabel('Valor em reais').pressSequentially('300')
+    await check('purchase')
+    await page.getByLabel('Parcelas').selectOption('3 vezes')
+    await check('form')
+    await page.keyboard.press('Escape')
+    await open(page, 'Parcelas')
+    await page.locator('.row').first().click()
+    await check('plan')
+    await page.keyboard.press('Escape')
+    await page.goto('/#importar')
+    await expect(page.getByRole('heading', { name: 'Importações' })).toBeVisible()
+    await check('import')
+    // The account exists by now, and its import was undone.
+    await choose(page, 'checking')
+    await expect(page.getByRole('heading', { name: 'Novos' })).toBeVisible()
+    await check('review')
+  })
+}
