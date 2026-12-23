@@ -138,7 +138,7 @@ func TestLocalLoginIsOffByDefault(t *testing.T) {
 	c.want(http.StatusNotFound, "POST", "/api/auth/local")
 
 	// Over HTTPS, only the protected cookie name counts.
-	token, err := s.SignIn(t.Context(), "test", "ana", "Ana")
+	token, err := s.SignIn(t.Context(), "test", "ana", "Ana", store.Login{})
 	must(t, err)
 	c.want(http.StatusUnauthorized, "GET", "/api/me", func(r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: "session", Value: token})
@@ -157,7 +157,7 @@ func TestFirstLoginsAtTheSameTimeCreateOneUser(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			if _, err := s.SignIn(t.Context(), "test", "ana", "Ana"); err != nil {
+			if _, err := s.SignIn(t.Context(), "test", "ana", "Ana", store.Login{}); err != nil {
 				t.Error(err)
 			}
 		})

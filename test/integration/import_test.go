@@ -546,7 +546,9 @@ func TestDeletedAndBroughtBackStillBelongsToTheImport(t *testing.T) {
 		}
 		c.want(http.StatusNoContent, "DELETE", "/api/transactions/"+got.ID.String())
 		again := with(purchase(got.AccountID, got.Date.String(), got.AmountCents, got.Description), "id", got.ID)
-		c.want(http.StatusCreated, "POST", "/api/transactions", jsonBody(t, again))
+		c.want(http.StatusGone, "POST", "/api/transactions", jsonBody(t, again))
+		c.want(http.StatusCreated, "POST", "/api/transactions?restore=true", jsonBody(t, again))
+		c.want(http.StatusOK, "POST", "/api/transactions", jsonBody(t, again))
 	}
 	c.want(http.StatusNoContent, "DELETE", "/api/imports/"+id)
 	if n := count(t, db, `SELECT count(*) FROM transactions`); n != 0 {

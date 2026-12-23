@@ -20,6 +20,7 @@ var (
 	ErrUnknownAccount  = errors.New("unknown account")
 	ErrUnknownCategory = errors.New("unknown category")
 	ErrStaleReview     = errors.New("something changed since the review of this file")
+	ErrDeleted         = errors.New("it was deleted")
 	ErrNotLatest       = errors.New("undo the later imports of this account first")
 )
 
@@ -170,9 +171,13 @@ func transaction(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID) (Transact
 }
 
 // CreateTransaction does nothing when the ID already exists, and returns the stored transaction.
-// The app repeats a request whose answer was lost, and that must not undo a later edit.
-func (s *Store) CreateTransaction(ctx context.Context, userID, id uuid.UUID, t TransactionInput) (stored Transaction, created bool, err error) {
+// The app repeats a request whose answer was lost, and that must not undo a later edit, nor
+// bring back what was deleted since then. Only restore does it.
+func (s *Store) CreateTransaction(ctx context.Context, userID, id uuid.UUID, t TransactionInput, restore bool) (stored Transaction, created bool, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		if err := notDeleted(ctx, tx, userID, id, restore); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, kind, description, store, fixed_id, person_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (user_id, id) DO NOTHING`,
@@ -181,6 +186,9 @@ func (s *Store) CreateTransaction(ctx context.Context, userID, id uuid.UUID, t T
 			return err
 		}
 		if created = tag.RowsAffected() == 1; created {
+			if err := notDeleted(ctx, tx, userID, id, restore); err != nil { // while this one waited for it
+				return err
+			}
 			if err := t.people(ctx, tx, userID, id); err != nil {
 				return err
 			}
@@ -256,7 +264,39 @@ func (s *Store) lastCategories(ctx context.Context, userID uuid.UUID, stores []s
 }
 
 func (s *Store) DeleteTransaction(ctx context.Context, userID, id uuid.UUID) error {
-	return s.delete(ctx, userID, `DELETE FROM transactions WHERE user_id = $1 AND id = $2`, id)
+	return s.forever(ctx, userID, id, `DELETE FROM transactions WHERE user_id = $1 AND id = $2`)
+}
+
+// forever deletes, and remembers the ID. Also of what does not exist, because a slow phone may
+// have given up on something that is still on its way.
+func (s *Store) forever(ctx context.Context, userID, id uuid.UUID, sql string) error {
+	found := false
+	err := s.as(ctx, userID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, sql, userID, id)
+		if err != nil {
+			return err
+		}
+		found = tag.RowsAffected() > 0
+		_, err = tx.Exec(ctx, `INSERT INTO deleted (user_id, id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, userID, id)
+		return err
+	})
+	if err == nil && !found {
+		return ErrNotFound
+	}
+	return err
+}
+
+func notDeleted(ctx context.Context, tx pgx.Tx, userID, id uuid.UUID, restore bool) error {
+	if restore {
+		_, err := tx.Exec(ctx, `DELETE FROM deleted WHERE user_id = $1 AND id = $2`, userID, id)
+		return err
+	}
+	var gone bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM deleted WHERE user_id = $1 AND id = $2)`, userID, id).Scan(&gone)
+	if err == nil && gone {
+		return ErrDeleted
+	}
+	return err
 }
 
 // In the helpers below, $1 is always the user.

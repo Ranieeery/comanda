@@ -118,6 +118,12 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - O app lembra a última categoria usada em cada loja e a aplica.
 - A pessoa é só sugerida, porque a mesma loja pode ser sua ou de outra pessoa.
 
+### Seus dados
+
+- Exportar gera um JSON com tudo ou uma planilha CSV com os lançamentos.
+- Excluir a conta apaga tudo na hora. As cópias de segurança cifradas ainda guardam os dados por até
+  90 dias.
+
 ## Interface
 
 - Pensada primeiro para o celular, com telas próprias para o computador.

@@ -6,16 +6,20 @@ import { Failed } from '../components/Failed'
 import { kindNames, NameDialog } from '../components/NameDialog'
 import type { ToastMessage } from '../components/Toast'
 import { money } from '../lib/money'
+import { clearOutbox, useUnsent } from '../offline/outbox'
+import { Privacy } from './Privacy'
 
 const cardDetail = ({ due_day, limit_cents }: Account) =>
   [due_day ? `Vence dia ${due_day}` : 'Informar vencimento', limit_cents && `limite ${money(limit_cents)}`].filter(Boolean).join(', ')
 
 type Editing = Pick<ComponentProps<typeof NameDialog>, 'kind' | 'item'>
 
-export function Settings({ user, notify }: { user: User; notify: (message: ToastMessage) => void }) {
+export function Settings({ user, now, notify }: { user: User; now: string; notify: (message: ToastMessage) => void }) {
   const accounts = useAccounts()
   const categories = useCategories()
   const signOut = useSignOut()
+  const waiting = useUnsent(user.id)
+  const [leaving, setLeaving] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
 
   const list = (kind: Editing['kind'], items: { id: string; name: string; detail?: string }[] | undefined, query: { isError: boolean; refetch: () => unknown }) =>
@@ -33,6 +37,11 @@ export function Settings({ user, notify }: { user: User; notify: (message: Toast
     ) : (
       query.isError && <Failed retry={query.refetch} />
     )
+
+  function leave() {
+    if (waiting && !leaving) return setLeaving(true)
+    signOut.mutate(undefined, { onSuccess: () => clearOutbox(user.id), onError: () => notify({ text: 'Não consegui sair. Tente de novo.' }) })
+  }
 
   return (
     <>
@@ -62,11 +71,15 @@ export function Settings({ user, notify }: { user: User; notify: (message: Toast
           </div>
           {list('category', categories.data, categories)}
         </section>
+        <Privacy user={user} now={now} notify={notify} />
         <section className="block">
           <p className="soft">Usuário: {user.name}</p>
-          <button className="btn quiet" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined, { onError: () => notify({ text: 'Não consegui sair. Tente de novo.' }) })}>
-            Sair
-          </button>
+          {leaving && waiting > 0 && (
+            <p className="late" role="alert">
+              {waiting === 1 ? 'Uma mudança feita sem conexão ainda não foi enviada. Se sair agora, ela se perde.' : `${waiting} mudanças feitas sem conexão ainda não foram enviadas. Se sair agora, elas se perdem.`}
+            </p>
+          )}
+          <button className="btn quiet" disabled={signOut.isPending} onClick={leave}>{leaving && waiting > 0 ? 'Sair mesmo assim' : 'Sair'}</button>
         </section>
       </div>
       {editing && <NameDialog {...editing} close={() => setEditing(null)} notify={notify} />}

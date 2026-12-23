@@ -53,6 +53,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape')
     }
     await open(page, 'Ajustes')
+    await page.getByRole('button', { name: 'Excluir minha conta' }).click()
+    await check('delete')
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: /^Cartão / }).click()
     await check('card')
     await page.keyboard.press('Escape')

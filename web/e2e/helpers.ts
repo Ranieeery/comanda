@@ -38,3 +38,8 @@ export async function signIn(page: Page) {
 export const file = (name: string) => `../internal/statement/testdata/${name}.ofx`
 export const choose = (page: Page, name: string) => page.getByLabel('Escolher arquivo OFX').setInputFiles(file(name))
 export const entry = (page: Page, name: string) => page.locator('.review').filter({ hasText: name })
+
+/** What was recorded without a connection. */
+export const waiting = (page: Page) => page.locator('.waiting')
+/** The person comes back to the app. */
+export const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))

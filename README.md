@@ -10,8 +10,8 @@ on your card.
 
 **Status:** in development. You can record what comes in and goes out, by account and
 category, with screens for phone and computer, import Nubank statements, follow instalments,
-see how much can still be spent in the cycle and split purchases with other people. Offline use
-comes next. See the [roadmap](docs/ROADMAP.md).
+see how much can still be spent in the cycle and split purchases with other people. It works on
+the phone without a connection, and the data can be exported or deleted. See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 

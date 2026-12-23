@@ -85,6 +85,9 @@ func (s *Store) Plans(ctx context.Context, userID uuid.UUID, from date.Date) (pl
 // CreatePlan does nothing when the ID already exists, like CreateTransaction.
 func (s *Store) CreatePlan(ctx context.Context, userID uuid.UUID, in PlanInput) (created bool, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		if err := notDeleted(ctx, tx, userID, in.ID, false); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO plans (user_id, id, account_id, description, store, count) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (user_id, id) DO NOTHING`,
@@ -94,6 +97,9 @@ func (s *Store) CreatePlan(ctx context.Context, userID uuid.UUID, in PlanInput) 
 		}
 		if created = tag.RowsAffected() == 1; !created {
 			return nil
+		}
+		if err := notDeleted(ctx, tx, userID, in.ID, false); err != nil { // while this one waited for it
+			return err
 		}
 		each := in.TotalCents / int64(in.Count)
 		rest := installments{
@@ -159,5 +165,5 @@ func (s *Store) EndPlan(ctx context.Context, userID, id uuid.UUID, after date.Da
 
 // DeletePlan removes the purchase and all of its instalments.
 func (s *Store) DeletePlan(ctx context.Context, userID, id uuid.UUID) error {
-	return s.delete(ctx, userID, `DELETE FROM plans WHERE user_id = $1 AND id = $2`, id)
+	return s.forever(ctx, userID, id, `DELETE FROM plans WHERE user_id = $1 AND id = $2`)
 }

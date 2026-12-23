@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 
 	"github.com/Ranieeery/comanda/internal/server"
+	"github.com/Ranieeery/comanda/internal/store"
 )
 
 // fakeGoogle gives out the identity in claims, signed like the real one, to whoever brings back
@@ -105,16 +107,20 @@ const site = "https://comanda.example.com"
 
 func newBrowser(t *testing.T, g *fakeGoogle) *browser {
 	t.Helper()
+	return &browser{t: t, h: g.app(open(t, migratedDatabase(t).app), "ana@example.com"), cookies: map[string]*http.Cookie{}}
+}
+
+// app lets in the people in the list.
+func (g *fakeGoogle) app(db *store.Store, emails ...string) http.Handler {
 	public, err := url.Parse(site)
-	must(t, err)
-	h := server.New(open(t, migratedDatabase(t).app), server.Options{Secure: true, Google: &server.GoogleLogin{
-		ClientID: "comanda", ClientSecret: "secret", AllowedEmails: []string{"ana@example.com"}, PublicURL: public,
+	must(g.t, err)
+	return server.New(db, server.Options{Secure: true, Google: &server.GoogleLogin{
+		ClientID: "comanda", ClientSecret: "secret", AllowedEmails: emails, PublicURL: public,
 		Provider: oidc.ProviderConfig{
 			IssuerURL: g.URL, AuthURL: g.URL + "/auth", TokenURL: g.URL + "/token", JWKSURL: g.URL + "/certs",
 			Algorithms: []string{oidc.RS256},
 		},
 	}})
-	return &browser{t: t, h: h, cookies: map[string]*http.Cookie{}}
 }
 
 // start goes to Google and returns the address that Google would send the person back to.
@@ -285,4 +291,38 @@ func TestSignInMethods(t *testing.T) {
 		}
 	}
 	local.want(http.StatusNotFound, "GET", "/api/auth/google")
+}
+
+// Whoever leaves the list is out at once, and not only at the next login.
+func TestLeavingTheListEndsTheSessions(t *testing.T) {
+	t.Parallel()
+	g := newFakeGoogle(t)
+	db := migratedDatabase(t)
+	s := open(t, db.app)
+	b := &browser{t: t, h: g.app(s, "bia@example.com", "ana@example.com"), cookies: map[string]*http.Cookie{}}
+	b.lands(b.start(g), "/")
+	cookies := maps.Clone(b.cookies)
+
+	b.h = g.app(s, "ana@example.com", "leo@example.com") // the list changed, but not for Ana
+	if res := b.get(site + "/api/me"); res.StatusCode != http.StatusOK {
+		t.Errorf("Ana is still in the list, and got %d", res.StatusCode)
+	}
+	b.h = g.app(s, "leo@example.com")
+	if res := b.get(site + "/api/me"); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("Ana left the list, and got %d", res.StatusCode)
+	}
+	b.h, b.cookies = g.app(s, "ana@example.com"), cookies // back in the list, but the old session is over
+	if res := b.get(site + "/api/me"); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("the old session came back: %d", res.StatusCode)
+	}
+
+	// The database cannot tell the emails, and a session from before this check has to sign in again.
+	b.lands(b.start(g), "/")
+	if n := count(t, db, `SELECT count(*) FROM sessions WHERE access IS NOT NULL AND access <> sha256('ana@example.com')`); n != 1 {
+		t.Errorf("%d sessions with who was let in", n)
+	}
+	exec(t, connect(t, db.admin), `UPDATE sessions SET access = NULL`)
+	if res := b.get(site + "/api/me"); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a session without a known email got %d", res.StatusCode)
+	}
 }

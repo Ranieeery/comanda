@@ -59,7 +59,7 @@ func twoUsers(t *testing.T) (ana, bia *client, db database) {
 	s := open(t, db.app)
 	h := server.New(s, server.Options{})
 	signedIn := func(name string) *client {
-		token, err := s.SignIn(t.Context(), "test", name, name)
+		token, err := s.SignIn(t.Context(), "test", name, name, store.Login{})
 		must(t, err)
 		return &client{t: t, h: h, cookie: &http.Cookie{Name: "session", Value: token}}
 	}
@@ -296,7 +296,8 @@ func usersCannotReachEachOther(t *testing.T, onlyTheCode bool) {
 		jsonBody(t, with(purchase(own.ID, "2026-12-01", -1, "Na categoria da Ana"), "category_id", category.ID)))
 
 	// Even the same ID is another transaction, and does not reveal that Ana has it.
-	bia.want(http.StatusCreated, "POST", "/api/transactions", jsonBody(t, with(edited, "id", want.ID)))
+	bia.want(http.StatusGone, "POST", "/api/transactions", jsonBody(t, with(edited, "id", want.ID))) // she tried to delete it above
+	bia.want(http.StatusCreated, "POST", "/api/transactions?restore=true", jsonBody(t, with(edited, "id", want.ID)))
 	if got := ana.transactions("2026-12-01", "2026-12-31"); len(got) != 1 || got[0].AccountID != account.ID || got[0].Description != want.Description {
 		t.Errorf("Ana now has %+v", got)
 	}

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { ApiError, type Kind, type NewTransaction, type Transaction } from '../api/client'
+import { ApiError, type Kind, type Transaction } from '../api/client'
 import {
-  suggest, useAccounts, useCategories, useCreatePlan, useCreateTransaction, useCycle, useDeletePlan, useDeleteTransaction, usePeople, useUpdateTransaction,
+  suggest, useAccounts, useCategories, useCycle, useDeleteTransaction, useDeliver, usePeople, useRestoreTransaction, useUpdateTransaction,
 } from '../api/queries'
 import { leftAfter } from '../lib/cycle'
 import { explain } from '../lib/errors'
 import { amount, money, typedCents } from '../lib/money'
 import { mine, onlyKnown, sharedCents, sharesOf, type Split, splitOf, splitProblem } from '../lib/shares'
+import { canWait, type Delivery, discard, hold, isRefused, keep, type Pending, settled } from '../offline/outbox'
 import { Dialog, Problem } from './Dialog'
 import { PersonDialog } from './PersonDialog'
 import { withPerson } from './ShareDialog'
@@ -20,6 +21,8 @@ export type Preset = { kind: 'expense' | 'repayment'; person: string; cents: num
 type Props = {
   transaction?: Transaction
   preset?: Preset
+  draft?: Pending // recorded without a connection, and still in this device
+  user: string
   now: string
   close: () => void
   saved: (day: string) => void
@@ -39,56 +42,65 @@ const problems = {
 const kinds: [Kind, string][] = [['expense', 'Gasto'], ['income', 'Entrada'], ['refund', 'Estorno'], ['transfer', 'Entre contas'], ['repayment', 'Pagamento de comanda']]
 const places: Record<Kind, string> = { expense: 'Onde foi', income: 'De onde veio', refund: 'De onde veio', transfer: 'Descrição', repayment: 'Descrição' }
 
-const gone = (error: unknown) => {
-  if (!(error instanceof ApiError && error.status === 404)) throw error
+/** What the form starts with, from something recorded or still waiting. */
+function initial(transaction?: Transaction, draft?: Pending) {
+  if (transaction) return { ...transaction, count: 1, current: 1 }
+  if (!draft) return undefined
+  const empty = { fixed_id: null, person_id: null, category_id: null, shares: [], kind: 'expense' as Kind, count: 1, current: 1 }
+  if (draft.kind === 'transaction') return { ...empty, ...draft.body }
+  return { ...empty, ...draft.body, amount_cents: draft.body.total_cents }
 }
 
-export function TransactionDialog({ transaction, preset, now, close, saved, notify }: Props) {
+export function TransactionDialog({ transaction, preset, draft, user, now, close, saved, notify }: Props) {
   const accounts = useAccounts().data
   const categories = useCategories().data
   const cycle = useCycle(now).data
   const people = usePeople(now).data
-  // Chosen before sending, so that trying again after a lost answer does not duplicate.
-  const [id] = useState(() => transaction?.id ?? crypto.randomUUID())
-  const [cents, setCents] = useState(Math.abs(transaction?.amount_cents ?? preset?.cents ?? 0))
-  const [kind, setKind] = useState<Kind>(transaction?.kind ?? preset?.kind ?? 'expense')
-  const [incoming, setIncoming] = useState((transaction?.amount_cents ?? 0) > 0) // only asked for a transfer
+  const [start] = useState(() => initial(transaction, draft))
+  const [cents, setCents] = useState(Math.abs(start?.amount_cents ?? preset?.cents ?? 0))
+  const [kind, setKind] = useState<Kind>(start?.kind ?? preset?.kind ?? 'expense')
+  const [incoming, setIncoming] = useState((start?.amount_cents ?? 0) > 0) // only asked for a transfer
   // The text made from the name of who paid follows the name.
   const [description, setDescription] = useState(() => {
-    const text = transaction?.description ?? ''
-    return people?.some((p) => p.id === transaction?.person_id && text === `Pagamento de ${p.name}`) ? '' : text
+    const text = start?.description ?? ''
+    return people?.some((p) => p.id === start?.person_id && text === `Pagamento de ${p.name}`) ? '' : text
   })
-  const [chosenAccount, setAccount] = useState(transaction?.account_id)
-  const [chosenCategory, setCategory] = useState(transaction?.category_id ?? '')
-  const [chosenFixed, setFixed] = useState(transaction?.fixed_id ?? '')
-  const [date, setDate] = useState(transaction?.date ?? now)
-  const [chosenCount, setCount] = useState(1)
-  const [chosenCurrent, setCurrent] = useState(1)
+  const [chosenAccount, setAccount] = useState(start?.account_id)
+  const [chosenCategory, setCategory] = useState(start?.category_id ?? '')
+  const [chosenFixed, setFixed] = useState(start?.fixed_id ?? '')
+  const [date, setDate] = useState(start?.date ?? now)
+  const [chosenCount, setCount] = useState(start?.count ?? 1)
+  const [chosenCurrent, setCurrent] = useState(start?.current ?? 1)
   const [chosenSplit, setSplit] = useState<Split>(() =>
-    transaction ? splitOf(transaction.shares, Math.abs(transaction.amount_cents)) : preset?.kind === 'expense' ? { mode: 'other', people: [{ id: preset.person }] } : mine)
-  const [payer, setPayer] = useState(transaction?.person_id ?? preset?.person ?? '')
+    start ? splitOf(start.shares ?? [], Math.abs(start.amount_cents)) : preset?.kind === 'expense' ? { mode: 'other', people: [{ id: preset.person }] } : mine)
+  const [payer, setPayer] = useState(start?.person_id ?? preset?.person ?? '')
   const [hint, setHint] = useState<string | null>(null) // who was last chosen for this store
   const [addingPerson, setAddingPerson] = useState(false)
   const [missing, setMissing] = useState('')
 
-  const create = useCreateTransaction()
+  const create = useDeliver()
   const update = useUpdateTransaction()
   const remove = useDeleteTransaction()
-  const createPlan = useCreatePlan()
-  const removePlan = useDeletePlan()
-  const all = [create, update, remove, createPlan, removePlan]
+  const restore = useRestoreTransaction()
+  const all = [create, update, remove]
   const busy = all.some((m) => m.isPending)
   const error = all.find((m) => m.error)?.error
-  const sent = useRef(new Set<'transaction' | 'plan'>()) // what the service may already have with this ID
+  const [firstId] = useState(() => crypto.randomUUID())
+  const stored = useRef(draft) // what the outbox has of it
+  const attempt = useRef<Delivery | undefined>(draft) // the service may have it already, without this device knowing
   const open = useRef(true)
   // What was chosen by hand is not replaced by a suggestion.
-  const touched = useRef(!!transaction)
-  const touchedFixed = useRef(!!transaction)
+  const touched = useRef(!!start)
+  const touchedFixed = useRef(!!start)
   const latest = useRef('')
   useEffect(() => {
     open.current = true
-    return () => void (open.current = false)
-  }, [])
+    hold(draft?.body.id)
+    return () => {
+      open.current = false
+      hold()
+    }
+  }, [draft])
 
   // What was chosen may have been deleted on another device. Until the lists arrive, trust it.
   const account = !accounts || accounts.some((a) => a.id === chosenAccount)
@@ -109,10 +121,10 @@ export function TransactionDialog({ transaction, preset, now, close, saved, noti
   const from = people?.find((p) => p.id === payer)
   const payerGone = !!people && !from
   const closes = cycle?.cards.find((c) => c.account_id === account)?.closes // another card may be in another cycle
-  const left = !transaction && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, shared: sharedCents(shares), count, current, date, fixed }) : null
+  const left = !start && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, shared: sharedCents(shares), count, current, date, fixed }) : null
 
   async function remember() {
-    if (transaction || !description.trim() || !date) return
+    if (start || !description.trim() || !date) return
     const asked = (latest.current = `${description} ${date}`)
     const found = await suggest(description, date)
     if (asked !== latest.current) return // the answer to what was typed before
@@ -132,35 +144,60 @@ export function TransactionDialog({ transaction, preset, now, close, saved, noti
     setMissing(wrong)
     if (wrong || busy) return
     const positive = kind === 'transfer' ? incoming : kind !== 'expense'
-    const shared = { id, account_id: account!, category_id: kind === 'transfer' || kind === 'repayment' ? null : category || null, date, description: text, shares }
+    const shared = { account_id: account!, category_id: kind === 'transfer' || kind === 'repayment' ? null : category || null, date, description: text, shares }
     const fixed_id = fixed?.id ?? (ended ? chosenFixed : null)
-    const body: NewTransaction = { ...shared, fixed_id, person_id: kind === 'repayment' ? payer : null, kind, amount_cents: positive ? cents : -cents }
+    const body = { ...shared, fixed_id, person_id: kind === 'repayment' ? payer : null, kind, amount_cents: positive ? cents : -cents }
     all.forEach((m) => m.reset())
-    // An attempt that seemed to fail may have been recorded. The service then keeps that first
-    // version, so it goes away before the current one is sent.
+    let waits = false
     try {
-      if (transaction) await update.mutateAsync(body)
+      if (transaction) await update.mutateAsync({ id: transaction.id, ...body })
       else {
-        if (sent.current.has('plan')) await removePlan.mutateAsync(id).catch(gone)
-        sent.current.delete('plan')
-        if (sent.current.has('transaction')) await remove.mutateAsync(id).catch(gone)
-        sent.current.delete('transaction')
-        sent.current.add(count > 1 ? 'plan' : 'transaction')
-        if (count > 1) await createPlan.mutateAsync({ ...shared, total_cents: -cents, count, current })
-        else await create.mutateAsync(body)
+        const plan = { ...shared, total_cents: -cents, count, current }
+        const [id, removes] = identify(count > 1 ? 'plan' : 'transaction', count > 1 ? plan : body)
+        const next: Delivery = count > 1 ? { kind: 'plan', body: { id, ...plan }, removes } : { kind: 'transaction', body: { id, ...body }, removes }
+        attempt.current = next
+        try {
+          await create.mutateAsync({ entry: next, again: !!draft })
+          if (stored.current) settled(stored.current)
+        } catch (reason) {
+          waits = canWait(reason) // it goes when there is a connection
+          if (waits || draft) { // the version before may be gone by now
+            const version = { ...next, user, refused: isRefused(reason) }
+            keep(version, stored.current)
+            stored.current = version
+            hold(version.body.id)
+          }
+          if (!waits) throw reason
+        }
       }
     } catch {
       if (!open.current) notify({ text: 'O último lançamento pode não ter sido salvo. Confira o extrato.' })
       return // otherwise shown below
     }
-    notify({ text: transaction ? 'Alterações salvas' : count > 1 ? 'Compra lançada, com as parcelas futuras' : 'Lançado' })
+    notify({ text: waits ? 'Sem conexão. Guardado neste aparelho.' : transaction ? 'Alterações salvas' : count > 1 ? 'Compra lançada, com as parcelas futuras' : 'Lançado' })
     if (!open.current) return
-    if (date !== transaction?.date) saved(date)
+    if (date !== transaction?.date && !waits) saved(date)
     close()
+  }
+
+  /** The same content goes with the same ID, so that repeating it does not duplicate. Another
+   * one goes with a new ID, after removing what the attempt before may have left. */
+  function identify(kind: Delivery['kind'], content: object): [string, Delivery['removes']] {
+    const before = attempt.current
+    if (!before) return [firstId, []]
+    const { id, ...sent } = before.body
+    const plain = (value: object) => JSON.stringify(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    if (before.kind === kind && plain(sent) === plain(content)) return [id, before.removes]
+    return [crypto.randomUUID(), [...before.removes, { kind: before.kind, id }]]
   }
 
   async function erase() {
     setMissing('')
+    if (stored.current) {
+      discard(stored.current)
+      notify({ text: 'Lançamento excluído' })
+      return close()
+    }
     all.forEach((m) => m.reset())
     try {
       await remove.mutateAsync(transaction!.id)
@@ -171,7 +208,7 @@ export function TransactionDialog({ transaction, preset, now, close, saved, noti
     // This form is gone by the time of the undo, so mutate would not call its callbacks.
     const { installment, expected: _, ...body } = transaction!
     const undo = () =>
-      void create.mutateAsync(body).catch(() => notify({ text: 'Não consegui desfazer.', undo, action: 'Tentar de novo' }))
+      void restore.mutateAsync(body).catch(() => notify({ text: 'Não consegui desfazer.', undo, action: 'Tentar de novo' }))
     notify({ text: 'Lançamento excluído', undo: installment ? undefined : undo }) // it would come back outside its purchase
     if (open.current) close()
   }
@@ -180,11 +217,11 @@ export function TransactionDialog({ transaction, preset, now, close, saved, noti
   const options = kinds.filter(([value]) => value !== 'repayment' || kind === 'repayment' || !!people?.length)
   return (
     <>
-    <Dialog title={transaction ? 'Editar lançamento' : 'Lançar'} busy={busy} close={close} submit={submit}>
+    <Dialog title={start ? 'Editar lançamento' : 'Lançar'} busy={busy} close={close} submit={submit}>
       <label className="amount">
         R${' '}
         <input
-          data-focus={transaction ? undefined : ''}
+          data-focus={start ? undefined : ''}
           inputMode="numeric"
           autoComplete="off"
           placeholder="0,00"
@@ -326,8 +363,8 @@ export function TransactionDialog({ transaction, preset, now, close, saved, noti
         </p>
       )}
       {(missing || error) && <Problem text={missing || explain(error!, problems)} />}
-      <button className="btn" disabled={busy}>{transaction ? 'Salvar alterações' : 'Lançar'}</button>
-      {transaction && (
+      <button className="btn" disabled={busy}>{start ? 'Salvar alterações' : 'Lançar'}</button>
+      {start && (
         <button type="button" className="btn quiet" disabled={busy} onClick={erase}>
           Excluir lançamento
         </button>

@@ -57,7 +57,7 @@ func TestTabs(t *testing.T) {
 	if p := c.tab(ana, "2026-12-23").Person; p.OwedCents != 6167 || p.LateCents != 1500 || p.LateSince.String() != "2026-12-01" {
 		t.Errorf("without the payment: %+v", p)
 	}
-	c.post("/api/transactions", pay)
+	c.post("/api/transactions?restore=true", pay)
 
 	// Only the part of the user counts, and the whole purchase is in the invoice.
 	cycle := c.cycle("today=2026-12-23")

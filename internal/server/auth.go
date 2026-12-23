@@ -28,6 +28,11 @@ func (s *server) signedIn(next sessionHandler) http.HandlerFunc {
 			return
 		}
 		session, err := s.db.Session(r.Context(), cookie.Value)
+		if err == nil && !s.mayEnter(session.Access) { // the email left the list since the login
+			if err = s.db.EndSession(r.Context(), session); err == nil {
+				err = store.ErrNoSession
+			}
+		}
 		if errors.Is(err, store.ErrNoSession) {
 			s.setCookie(w, sessionCookie, "", -1)
 			problem(w, http.StatusUnauthorized, "session ended, sign in again")
@@ -68,13 +73,36 @@ func (s *server) methods(w http.ResponseWriter, _ *http.Request) {
 
 // localLogin signs in the single user of a self-hosted copy, without a password.
 func (s *server) localLogin(w http.ResponseWriter, r *http.Request) {
-	token, err := s.db.SignIn(r.Context(), "local", "owner", "Você")
+	token, err := s.db.SignIn(r.Context(), "local", "owner", "Você", store.Login{Device: device(r.UserAgent())})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.setCookie(w, sessionCookie, token, int(store.SessionLifetime.Seconds()))
+	s.startSession(w, r, token)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// startSession also ends the one that the browser had, which it would forget.
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, token string) {
+	if cookie, err := r.Cookie(s.cookieName(sessionCookie)); err == nil {
+		old, err := s.db.Session(r.Context(), cookie.Value)
+		if err == nil {
+			err = s.db.EndSession(r.Context(), old)
+		}
+		if err != nil && !errors.Is(err, store.ErrNoSession) {
+			slog.WarnContext(r.Context(), "the previous session was not ended", "error", err)
+		}
+	}
+	s.setCookie(w, sessionCookie, token, int(store.SessionLifetime.Seconds()))
+}
+
+// mayEnter checks a session against the list of emails of today. Without an email, it came from
+// the local login.
+func (s *server) mayEnter(access []byte) bool {
+	if access == nil {
+		return s.local || !s.google
+	}
+	return s.access[string(access)]
 }
 
 // localOnly refuses other host names. Without it, a malicious site could point its own domain

@@ -1,6 +1,6 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 
-import { add, choose, dialog, entry, nav, open, send, signIn, slip, test } from './helpers'
+import { add, choose, comeBack, dialog, entry, nav, open, send, signIn, slip, test, waiting } from './helpers'
 
 async function record(page: Page, digits: string, description: string, category = '') {
   await add(page).click()
@@ -64,26 +64,27 @@ test('income does not count as spending', async ({ page }) => {
 
 test('a lost answer does not duplicate, and keeps what was corrected', async ({ page }) => {
   await signIn(page)
-  await page.route('**/api/transactions', async (route) => {
+  const loses = async (route: Route) => {
     if (route.request().method() !== 'POST') return route.continue()
     await route.fetch() // the service records it
     await route.abort() // and the phone never knows
-  })
+  }
+  await page.route('**/api/transactions', loses)
   await add(page).click()
   await page.getByLabel('Valor em reais').pressSequentially('1000')
   await page.getByLabel('Onde foi').fill('Farmácia')
   await send(page, 'Lançar')
-  await expect(page.getByRole('alert')).toContainText('Sem conexão')
-
-  // The second attempt finds the first one recorded, but the correction does not get through.
-  await page.unroute('**/api/transactions')
-  await page.route('**/api/transactions/*', (route) => route.abort())
-  await page.getByLabel('Valor em reais').fill('2000')
-  await send(page, 'Lançar')
-  await expect(page.getByRole('alert')).toContainText('Sem conexão')
-  await page.unroute('**/api/transactions/*')
-  await send(page, 'Lançar')
   await expect(dialog(page)).toBeHidden()
+  await expect(page.getByText('Sem conexão. Guardado neste aparelho.')).toBeVisible()
+
+  // It is corrected while it waits, and the first version is already in the service.
+  await waiting(page).getByRole('button', { name: /Farmácia/ }).click()
+  await page.getByLabel('Valor em reais').fill('2000')
+  await send(page, 'Salvar alterações')
+  await expect(waiting(page).getByRole('button', { name: /Farmácia .*R\$ 20,00/ })).toHaveCount(1)
+  await page.unroute('**/api/transactions')
+  await comeBack(page)
+  await expect(waiting(page)).toHaveCount(0)
   await expect(slip(page)).toHaveText('R$70,00')
   await expect(page.getByRole('button', { name: /Farmácia/ })).toHaveCount(1)
 })
@@ -107,10 +108,10 @@ test('a slow answer does not close the next form, and a failed undo can be repea
   await page.getByRole('button', { name: /Farmácia/ }).click()
   await send(page, 'Excluir lançamento')
   await expect(page.getByRole('button', { name: 'Desfazer' })).toBeFocused()
-  await page.route('**/api/transactions', (route) => route.abort())
+  await page.route('**/api/transactions?*', (route) => route.abort())
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('status')).toContainText('Não consegui desfazer.')
-  await page.unroute('**/api/transactions')
+  await expect(page.locator('.toast-area')).toContainText('Não consegui desfazer.')
+  await page.unroute('**/api/transactions?*')
   await page.getByRole('button', { name: 'Tentar de novo' }).click()
   await expect(slip(page)).toHaveText('R$70,00')
 })
@@ -143,7 +144,7 @@ test('what is recorded on the phone shows up on the computer', async ({ page, br
   const computer = await browser.newPage({ viewport: { width: 1360, height: 860 } })
   await signIn(computer)
   await record(page, '3000', 'Mercado Bom Preço', 'Mercado')
-  await computer.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+  await comeBack(computer)
   await expect(slip(computer)).toHaveText('R$100,00')
   await computer.close()
 })
@@ -192,24 +193,25 @@ test('instalments written by hand', async ({ page }) => {
   await page.getByLabel('Parcelas').selectOption('3 vezes')
   await expect(page.getByText('Cada parcela fica em R$ 33,33')).toBeVisible()
 
-  // The first answer is lost, and the person changes their mind before trying again.
-  await page.route('**/api/plans', async (route) => {
-    await route.fetch()
+  // The answers are lost, and the person changes their mind twice before there is a connection.
+  const loses = async (route: Route) => {
+    if (route.request().method() === 'POST') await route.fetch()
     await route.abort()
-  })
-  await send(page, 'Lançar')
-  await expect(page.getByRole('alert')).toContainText('Sem conexão')
-  await page.unroute('**/api/plans')
-
-  // Back to a single payment, but removing the recorded purchase does not get through.
+  }
+  await page.route('**/api/plans', loses)
   await page.route('**/api/plans/*', (route) => route.abort())
-  await page.getByLabel('Parcelas').selectOption('À vista')
-  await send(page, 'Lançar')
-  await expect(page.getByRole('alert')).toContainText('Sem conexão')
-  await page.unroute('**/api/plans/*')
-  await page.getByLabel('Parcelas').selectOption('4 vezes')
   await send(page, 'Lançar')
   await expect(dialog(page)).toBeHidden()
+  for (const count of ['À vista', '4 vezes']) {
+    await waiting(page).getByRole('button', { name: /Tênis/ }).click()
+    await page.getByLabel('Parcelas').selectOption(count)
+    await send(page, 'Salvar alterações')
+    await expect(dialog(page)).toBeHidden()
+  }
+  await page.unroute('**/api/plans')
+  await page.unroute('**/api/plans/*')
+  await comeBack(page)
+  await expect(waiting(page)).toHaveCount(0)
 
   await open(page, 'Parcelas')
   await expect(page.locator('.row')).toHaveCount(1)
@@ -536,14 +538,21 @@ test('the statement goes to a tab', async ({ page }) => {
   expect(sent!.items.filter((i) => i.kind === 'repayment' && i.person_id)).toHaveLength(1)
 })
 
-test('without the service, says so and recovers', async ({ page }) => {
+test('without the service, shows the last data, or says so and recovers', async ({ page }) => {
   await signIn(page)
+  const before = await slip(page).textContent()
+  await page.waitForTimeout(1200) // the data is saved once a second
   await page.route('**/api/**', (route) => route.abort())
+  await page.reload()
+  await expect(page.getByText(/^Sem conexão\. Mostrando os dados de hoje, /)).toBeVisible()
+  await expect(slip(page)).toHaveText(before!)
+  await page.evaluate(() => addEventListener('pagehide', () => localStorage.clear())) // after the app saves
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('Não consegui falar com o servidor', { timeout: 15_000 })
   await page.unroute('**/api/**')
   await page.getByRole('button', { name: 'Tentar de novo' }).click()
   await expect(slip(page)).toBeVisible()
+  await expect(page.getByText(/^Sem conexão/)).toHaveCount(0)
 })
 
 test('an expired session goes back to the sign-in screen', async ({ page }) => {

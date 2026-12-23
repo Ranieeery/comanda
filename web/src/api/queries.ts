@@ -1,13 +1,24 @@
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
 
 import { shiftDay } from '../lib/dates'
-import { type Account, api, ApiError, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewPlan, type NewTransaction, send, type User } from './client'
+import { withPending } from '../lib/pending'
+import { clearOutbox, deliver, type Delivery, redeliver, useMissing } from '../offline/outbox'
+import { forgetData } from '../offline/saved'
+import { type Account, api, ApiError, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewTransaction, send, type User } from './client'
 
 /** Goes back to the sign-in screen, without the data of who was there. */
-function forgetUser() {
+export function forgetUser() {
+  confirmed = undefined
   queryClient.setQueryData(['me'], null)
-  queryClient.removeQueries({ predicate: (query) => !['me', 'methods'].includes(query.queryKey[0] as string) })
+  forgetTheRest()
+  forgetData()
 }
+const forgetTheRest = () => queryClient.removeQueries({ predicate: (query) => !['me', 'methods'].includes(query.queryKey[0] as string) })
+
+/** Who the service said that is signed in. What was saved in the device may be of someone else. */
+let confirmed: string | undefined
+export const isConfirmed = (user: string) => confirmed === user
 
 const signedOut = (error: Error) => {
   if (error instanceof ApiError && error.status === 401) forgetUser()
@@ -23,6 +34,8 @@ export const queryClient: QueryClient = new QueryClient({
     mutations: { networkMode: 'always' },
     queries: {
       networkMode: 'always',
+      refetchOnReconnect: true,
+      gcTime: 24 * 60 * 60 * 1000, // what was seen stays for when there is no connection
       retry: (failures, error) => failures < 2 && error instanceof ApiError && (error.status === 0 || error.status >= 500),
     },
   },
@@ -33,20 +46,38 @@ export const useMe = () =>
   useQuery({
     queryKey: ['me'],
     queryFn: () =>
-      send<User>(api.GET('/api/me')).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 401) return null
-        throw error
-      }),
+      send<User>(api.GET('/api/me')).then(
+        (user) => {
+          const before = queryClient.getQueryData<User | null>(['me'])
+          if (before && before.id !== user.id) forgetTheRest()
+          confirmed = user.id
+          return user
+        },
+        (error: unknown) => {
+          if (error instanceof ApiError && error.status === 401) {
+            forgetUser()
+            return null
+          }
+          throw error
+        },
+      ),
   })
 
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: () => send(api.GET('/api/accounts')) })
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: () => send(api.GET('/api/categories')) })
 
-/** The cycle that has today, or another one by its ID. */
-export const useCycle = (today: string, id?: string) =>
-  useQuery({ queryKey: ['cycle', today, id], queryFn: () => send(api.GET('/api/cycle', { params: { query: { today, id } } })) })
+/** The cycle that has today, or another one by its ID, with what is still waiting in this device.
+ *
+ * None of the keys has the day, so that tomorrow, without a connection, there is still
+ * something to show. The app reads everything again when the day changes. */
+export function useCycle(today: string, id?: string) {
+  const query = useQuery({ queryKey: ['cycle', id], queryFn: () => send(api.GET('/api/cycle', { params: { query: { today, id } } })) })
+  const pending = useMissing(useMe().data?.id, query.dataUpdatedAt)
+  const data = useMemo(() => query.data && withPending(query.data, pending), [query.data, pending])
+  return { ...query, data }
+}
 export const usePastCycles = (today: string) =>
-  useQuery({ queryKey: ['past', today], queryFn: () => send(api.GET('/api/cycles/past', { params: { query: { today } } })) })
+  useQuery({ queryKey: ['past'], queryFn: () => send(api.GET('/api/cycles/past', { params: { query: { today } } })) })
 /** The ID of the cycle that has a day. */
 export const cycleOf = (day: string) => send(api.GET('/api/cycle', { params: { query: { today: day } } })).then((cycle) => cycle.id)
 
@@ -72,7 +103,14 @@ function useChange<In, Out>(change: (input: In) => Promise<Out>) {
 
 export const useMethods = () => useQuery({ queryKey: ['methods'], queryFn: () => send(api.GET('/api/auth/methods')) })
 export const useSignIn = () => useChange(() => send(api.POST('/api/auth/local')))
-export const useSignOut = () => useMutation({ mutationFn: () => send(api.POST('/api/auth/logout')), onSuccess: forgetUser })
+/** The next person starts at the home screen. */
+const leave = () => {
+  location.hash = ''
+  forgetUser()
+}
+export const useSignOut = () => useMutation({ mutationFn: () => send(api.POST('/api/auth/logout')), onSuccess: leave })
+/** `again` is for another version of an entry that was waiting in this device. */
+export const useDeliver = () => useChange(({ entry, again }: { entry: Delivery; again: boolean }) => (again ? redeliver(entry) : deliver(entry)))
 
 /** Purchases in instalments that still have one from this cycle on. */
 export const usePlans = (cycle?: Cycle) =>
@@ -87,12 +125,13 @@ export const usePlans = (cycle?: Cycle) =>
   })
 export const useImports = () => useQuery({ queryKey: ['imports'], queryFn: () => send(api.GET('/api/imports')) })
 
-export const useCreateTransaction = () => useChange((body: NewTransaction) => send(api.POST('/api/transactions', { body })))
+/** Undoes a deletion. */
+export const useRestoreTransaction = () =>
+  useChange((body: NewTransaction) => send(api.POST('/api/transactions', { params: { query: { restore: true } }, body })))
 export const useUpdateTransaction = () =>
   useChange(({ id, ...body }: NewTransaction) => send(api.PUT('/api/transactions/{id}', { params: { path: { id } }, body })))
 export const useDeleteTransaction = () => useChange((id: string) => send(api.DELETE('/api/transactions/{id}', { params: { path: { id } } })))
 
-export const useCreatePlan = () => useChange((body: NewPlan) => send(api.POST('/api/plans', { body })))
 export const useDeletePlan = () => useChange((id: string) => send(api.DELETE('/api/plans/{id}', { params: { path: { id } } })))
 export const useEndPlan = () =>
   useChange(({ id, after }: { id: string; after: string }) =>
@@ -144,12 +183,25 @@ export const useEndFixed = () =>
 
 /** Everyone with a tab, and what each one owes. */
 export const usePeople = (today: string) =>
-  useQuery({ queryKey: ['people', today], queryFn: () => send(api.GET('/api/people', { params: { query: { today } } })) })
+  useQuery({ queryKey: ['people'], queryFn: () => send(api.GET('/api/people', { params: { query: { today } } })) })
 export const useTab = (id: string, today: string) =>
-  useQuery({ queryKey: ['tab', id, today], queryFn: () => send(api.GET('/api/people/{id}', { params: { path: { id }, query: { today } } })) })
+  useQuery({ queryKey: ['tab', id], queryFn: () => send(api.GET('/api/people/{id}', { params: { path: { id }, query: { today } } })) })
 export const useCreatePerson = (today: string) =>
   useChange((name: string) => send(api.POST('/api/people', { params: { query: { today } }, body: { name } })))
 export const useUpdatePerson = (today: string) =>
   useChange(({ id, ...body }: { id: string; name: string; closed: boolean }) =>
     send(api.PUT('/api/people/{id}', { params: { path: { id }, query: { today } }, body })))
 export const useDeletePerson = () => useChange((id: string) => send(api.DELETE('/api/people/{id}', { params: { path: { id } } })))
+
+export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: () => send(api.GET('/api/sessions')) })
+export const useEndDevice = () => useChange((id: string) => send(api.DELETE('/api/sessions/{id}', { params: { path: { id } } })))
+export const exportFile = (format: 'json' | 'csv') =>
+  send<Blob>(api.GET('/api/export', { params: { query: { format } }, parseAs: 'blob' }) as Promise<{ data?: Blob; error?: unknown; response: Response }>)
+export const useDeleteUser = (id: string) =>
+  useMutation({
+    mutationFn: () => send(api.DELETE('/api/me')),
+    onSuccess: () => {
+      clearOutbox(id)
+      leave()
+    },
+  })

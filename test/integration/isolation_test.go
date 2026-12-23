@@ -82,7 +82,7 @@ func TestUserDoesNotStayOnThePooledConnection(t *testing.T) {
 	ana := signIn(t, s, "ana")
 	exec(t, connect(t, db.admin), `
 		CREATE OR REPLACE FUNCTION auth_session(p_token_hash bytea, p_lifetime interval)
-		RETURNS TABLE (session_id uuid, session_user_id uuid) LANGUAGE plpgsql AS $$
+		RETURNS TABLE (session_id uuid, session_user_id uuid, session_access bytea, session_created_at timestamptz) LANGUAGE plpgsql AS $$
 		BEGIN
 			IF app_user_id() IS NOT NULL THEN
 				RAISE EXCEPTION 'the connection still belongs to %', app_user_id();
@@ -130,7 +130,7 @@ func TestAppRoleCannotEscape(t *testing.T) {
 
 func signIn(t *testing.T, s *store.Store, subject string) store.Session {
 	t.Helper()
-	token, err := s.SignIn(t.Context(), "test", subject, subject)
+	token, err := s.SignIn(t.Context(), "test", subject, subject, store.Login{})
 	must(t, err)
 	session, err := s.Session(t.Context(), token)
 	must(t, err)

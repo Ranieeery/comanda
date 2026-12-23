@@ -226,3 +226,9 @@ summary { min-height: 44px; padding: 10px 0; font-weight: 500; cursor: pointer; 
 .actions { position: sticky; bottom: calc(65px + env(safe-area-inset-bottom)); display: grid; gap: 10px; margin-top: 24px; padding: 14px 0; background: var(--bg); border-top: 1px solid var(--line); }
 .page > .month { width: fit-content; margin: 0 0 4px -12px; }
 @media (min-width: 960px) { .actions { bottom: 0; } }
+
+/* Without a connection */
+.offline { margin-bottom: 8px; padding: 10px 14px; border-radius: 12px; background: var(--well); font-size: 14px; }
+.waiting { margin-bottom: 28px; }
+.waiting .head { margin-bottom: 0; }
+.btn.danger { background: var(--bad); color: var(--bg); }

@@ -1,11 +1,12 @@
 import { Fragment, type ReactNode, useState } from 'react'
 
 import type { Account, Card, Cycle, Transaction } from '../api/client'
-import { useAccounts, useCategories, type useCycle, usePeople, usePlans, useTransactions } from '../api/queries'
+import { useAccounts, useCategories, type useCycle, useMe, usePeople, usePlans, useTransactions } from '../api/queries'
 import { BudgetDialog } from '../components/BudgetDialog'
 import { Failed } from '../components/Failed'
 import { NameDialog } from '../components/NameDialog'
 import { Icon } from '../components/icons'
+import { PendingList } from '../components/PendingList'
 import { PeopleTiles } from '../components/PeopleTiles'
 import { PlanColumns } from '../components/PlanColumns'
 import { Slip } from '../components/Slip'
@@ -14,12 +15,13 @@ import { TransactionList } from '../components/TransactionList'
 import { dayName } from '../lib/dates'
 import { money } from '../lib/money'
 import { byCategory, spentIn } from '../lib/summary'
+import { type Pending, usePending } from '../offline/outbox'
 
 export type CycleScreen = {
   seen: ReturnType<typeof useCycle> // the cycle chosen in the picker
   picker: ReactNode
   now: string
-  edit: (transaction: Transaction | 'new') => void
+  edit: (transaction: Transaction | Pending | 'new') => void
   notify: (message: ToastMessage) => void
 }
 
@@ -29,6 +31,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const categories = useCategories()
   const accounts = useAccounts()
   const plans = usePlans(cycle)
+  const pending = usePending(useMe().data?.id)
   const people = usePeople(now).data?.filter((p) => !p.closed) ?? []
   const [editing, setEditing] = useState<'plan' | Account | null>(null)
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
@@ -58,6 +61,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cycle.current && accounts.data.length > 0 && <More cycle={cycle} now={now} />}
           </div>
           <div className="more">
+            {cycle.current && <PendingList entries={pending} now={now} edit={edit} />}
             {cycle.current && people.length > 0 && (
               <section className="block">
                 <div className="head">

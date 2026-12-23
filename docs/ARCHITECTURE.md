@@ -130,10 +130,18 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 
 - Cada compra recebe um UUID no aparelho. Reenviar a mesma compra não a duplica nem desfaz uma
   edição feita depois em outro aparelho.
-- A fila é enviada quando o app abre com conexão. O desenho não depende da Background Sync API,
-  que tem suporte limitado entre navegadores.
-- Compras pendentes aparecem marcadas até o servidor confirmar.
+- A fila é enviada quando o app abre ou volta à tela com conexão, e a cada 20 segundos enquanto
+  houver algo nela. O desenho não depende da Background Sync API, que tem suporte limitado entre
+  navegadores.
+- Compras pendentes aparecem marcadas até o servidor confirmar, e já contam no "posso gastar".
+- Corrigir uma compra pendente cria outro UUID e remove antes a versão anterior, que pode ter
+  chegado ao servidor sem o aparelho saber. Excluir também a remove de lá.
+- O servidor guarda os IDs do que foi excluído. Um reenvio atrasado não traz de volta o que foi
+  excluído em outro aparelho.
+- O que o servidor recusar fica na fila, marcado, para a pessoa corrigir.
 - Se a sessão expirar, a fila espera o próximo login do mesmo usuário.
+- Os arquivos do app ficam no aparelho por um service worker, que nunca guarda dados. Os dados
+  ficam no `localStorage`, sem cifra: quem os protege é o bloqueio do aparelho.
 - Sair da conta apaga os dados do aparelho. Se houver compras pendentes, o app avisa antes.
 
 ## Segurança
@@ -145,8 +153,12 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
   10 minutos. O e-mail precisa estar verificado e é conferido a cada login, sem ser gravado. Se a
   conta do Google não tiver nome, o e-mail aparece no lugar dele.
 - Sessão opaca no banco, só com o hash do token, em cookie `HttpOnly`, `Secure` e `SameSite`.
-- Tela de sessões ativas, com opção de encerrar cada uma.
-- Exportar ou excluir dados exige novo login.
+- Tela de sessões ativas, com o navegador e o sistema de cada uma e a opção de encerrar.
+- Exportar ou excluir dados exige um login de menos de 10 minutos. O Google pode não pedir a senha
+  de novo, então isso protege uma sessão copiada ou esquecida aberta, não um celular desbloqueado.
+- Cada sessão guarda um HMAC do e-mail que a autorizou, com o segredo do Google como chave. Quem sai
+  da lista perde o acesso no pedido seguinte, e o e-mail continua fora do banco. Trocar esse segredo
+  encerra todas as sessões.
 - O modo local sem Google precisa ser ligado por variável. O app não inicia se ele estiver
   ligado com endereço público, no Cloud Run ou com a porta aberta para a rede.
 

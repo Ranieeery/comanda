@@ -28,7 +28,7 @@ export function SignIn() {
     <main className="sign-in">
       <section className="slip">
         <h1 className="big">Comanda</h1>
-        <p>Quanto você gastou, com o quê e em que conta.</p>
+        <p>Quanto ainda dá para gastar até a fatura fechar.</p>
       </section>
       {methods.isError && !methods.data && <Failed retry={methods.refetch} />}
       {methods.data?.google && <a className="btn" href="/api/auth/google">Entrar com Google</a>}

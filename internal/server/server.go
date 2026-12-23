@@ -20,7 +20,8 @@ type Options struct {
 type server struct {
 	db            *store.Store
 	secure        bool
-	google, local bool // which logins are on
+	google, local bool            // which logins are on
+	access        map[string]bool // who the list of emails lets in
 	logins        loginLimit
 }
 
@@ -36,6 +37,7 @@ func New(db *store.Store, opts Options) http.Handler {
 	}
 	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
 	mux.HandleFunc("POST /api/auth/logout", s.signedIn(s.logout))
+	s.controlRoutes(mux)
 	s.ledgerRoutes(mux)
 	s.importRoutes(mux)
 	s.budgetRoutes(mux)

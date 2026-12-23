@@ -57,6 +57,13 @@ export function periodName({ from, to }: { from: string; to: string }, now: stri
   return `${name(from)} a ${name(to)}${old ? ` de ${to.slice(0, 4)}` : ''}`
 }
 
+/** "hoje, 14:32" or "22 dez, 14:32" */
+export function moment(at: Date, timeZone: string, now: string) {
+  const day = today(timeZone, at)
+  const time = new Intl.DateTimeFormat('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' }).format(at)
+  return `${day === now ? 'hoje' : shortDay(day, now)}, ${time}`
+}
+
 /** "Hoje, 22 de dezembro" or "Segunda, 21 de dezembro". */
 export function dayTitle(day: string, now: string) {
   const name = weekday(day).replace('-feira', '')

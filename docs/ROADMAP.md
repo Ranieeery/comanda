@@ -56,10 +56,10 @@ mostra as parcelas futuras e quando cada uma acaba.
 **Pronta quando** o app mostra quanto cada pessoa deve agora e nos próximos ciclos.
 
 ### 5. Offline e controle dos dados
-- [ ] Últimos dados e lançamento de compras sem conexão
-- [ ] Exportação e exclusão da conta
-- [ ] Sessões ativas e novo login para ações sensíveis
-- [ ] Tirar alguém da lista de e-mails encerra as sessões dessa pessoa
+- [x] Últimos dados e lançamento de compras sem conexão
+- [x] Exportação e exclusão da conta
+- [x] Sessões ativas e novo login para ações sensíveis
+- [x] Tirar alguém da lista de e-mails encerra as sessões dessa pessoa
 
 **Pronta quando** uma compra lançada em modo avião chega ao servidor uma única vez. A partir
 daqui, amigos podem ser convidados.
@@ -71,7 +71,6 @@ daqui, amigos podem ser convidados.
 | A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Fim do ciclo |
 | O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Fim do ciclo seguinte |
 | A compra do dia do fechamento cai mesmo na fatura seguinte? O app assume que sim | Conferir na fatura fechada | Fim do ciclo |
-| Uma compra excluída num aparelho volta se o outro a reenviar da fila offline | Guardar os IDs excluídos | Entrega 5 |
 | Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
 
 ## Depois da v1

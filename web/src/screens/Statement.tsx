@@ -1,11 +1,14 @@
-import { useAccounts, useTransactions } from '../api/queries'
+import { useAccounts, useMe, useTransactions } from '../api/queries'
 import { Failed } from '../components/Failed'
+import { PendingList } from '../components/PendingList'
 import { TransactionList } from '../components/TransactionList'
+import { usePending } from '../offline/outbox'
 import { type CycleScreen, Nothing } from './Home'
 
 export function Statement({ seen, picker, now, edit }: Omit<CycleScreen, 'notify'>) {
   const transactions = useTransactions(seen.data?.id)
   const accounts = useAccounts()
+  const pending = usePending(useMe().data?.id)
   const failed = [seen, transactions, accounts].filter((q) => q.isError && !q.data)
   return (
     <>
@@ -15,6 +18,7 @@ export function Statement({ seen, picker, now, edit }: Omit<CycleScreen, 'notify
       </header>
       <div className="page">
         {picker}
+        <PendingList entries={pending} now={now} edit={edit} />
         {transactions.data?.length ? (
           <TransactionList transactions={transactions.data} now={now} edit={edit} />
         ) : transactions.data && accounts.data ? (

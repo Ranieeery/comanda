@@ -116,3 +116,8 @@ Entradas avulsas, como um reembolso, também não devem virar gasto sem decisão
 **Por quê:** o Pix da pessoa também vem no extrato. Como lançamento, ele passa pela mesma
 conciliação das compras. Em troca, todo pagamento precisa de uma conta. Quem recebe em dinheiro
 pode criar a conta "Dinheiro".
+
+### D23. Offline sem bibliotecas novas
+**Descartado:** Workbox e um banco de dados no navegador.
+**Por quê:** o service worker só guarda sete arquivos, e os dados cabem com folga no
+`localStorage`. A fila aceita só lançamentos novos, então não há conflito de edição a resolver.

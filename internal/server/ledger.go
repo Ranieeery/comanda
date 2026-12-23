@@ -132,7 +132,7 @@ func (s *server) createTransaction(w http.ResponseWriter, r *http.Request, sessi
 	if bad.answered(w) {
 		return
 	}
-	stored, created, err := s.db.CreateTransaction(r.Context(), session.UserID, in.ID, in.TransactionInput)
+	stored, created, err := s.db.CreateTransaction(r.Context(), session.UserID, in.ID, in.TransactionInput, r.URL.Query().Get("restore") == "true")
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
@@ -212,6 +212,8 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 		write(w, status, "application/json", body)
 	case errors.Is(err, store.ErrNotFound):
 		problem(w, http.StatusNotFound, "not found")
+	case errors.Is(err, store.ErrDeleted):
+		problem(w, http.StatusGone, err.Error())
 	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse),
 		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest), errors.Is(err, store.ErrBadClosing),
 		errors.Is(err, store.ErrPersonInUse), errors.Is(err, store.ErrTabOpen):

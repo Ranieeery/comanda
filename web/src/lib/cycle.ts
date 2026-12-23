@@ -1,5 +1,6 @@
 import type { Cycle, Fixed, Plan } from '../api/client'
 import { monthName, shiftMonth } from './dates'
+import { partNow } from './pending'
 
 /** The month that names a cycle: the one in which its invoice falls due, or its own without a card. */
 export const cycleMonth = (id: string, byCard: boolean) => (byCard ? id : shiftMonth(id, -1))
@@ -16,10 +17,6 @@ type Purchase = { cents: number; shared: number; count: number; current: number;
  * count in this cycle, or when the income is not known. */
 export function leftAfter(cycle: Cycle, { cents, shared, count, current, date, fixed }: Purchase) {
   if (!cycle.current || !cycle.plan || !cents || date < cycle.from || date > cycle.to) return null
-  // The leftover cents go to the first instalment.
-  const each = Math.floor(cents / count)
-  const whole = current === 1 ? cents - each * (count - 1) : each
-  const now = whole - Math.floor((whole * shared) / cents) // only the part of the user
   // The real amount takes the place of the planned one.
-  return cycle.left_cents - now + (fixed && fixed.paid_cents === null ? fixed.amount_cents : 0)
+  return cycle.left_cents - partNow({ cents, shared, count, current }).own + (fixed && fixed.paid_cents === null ? fixed.amount_cents : 0)
 }

@@ -82,6 +82,59 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
         default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteUser
+      summary: Delete the user and everything recorded. There is no way back.
+      responses:
+        "204": { description: "Deleted, and the session ended" }
+        "403": { $ref: "#/components/responses/LoginAgain" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/sessions:
+    get:
+      operationId: listSessions
+      responses:
+        "200":
+          description: Where the user is signed in, this one first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, created_at, last_seen_at, current]
+                  additionalProperties: false
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string, description: "Browser and system, or empty when unknown." }
+                    created_at: { type: string, format: date-time }
+                    last_seen_at: { type: string, format: date-time, description: "Up to an hour behind." }
+                    current: { type: boolean }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/sessions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      operationId: endSession
+      responses:
+        "204": { description: "Ended" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/export:
+    get:
+      operationId: export
+      summary: A file with what the user recorded.
+      parameters:
+        - { name: format, in: query, required: true, description: "json has everything, and csv only the transactions.", schema: { type: string, enum: [json, csv] } }
+      responses:
+        "200":
+          description: The file
+          content:
+            application/json:
+              schema: { type: object }
+            text/csv:
+              schema: { type: string }
+        "403": { $ref: "#/components/responses/LoginAgain" }
+        default: { $ref: "#/components/responses/Problem" }
 
   /api/accounts:
     get:
@@ -353,6 +406,8 @@ paths:
     post:
       operationId: createTransaction
       summary: Record a transaction. Safe to repeat with the same ID.
+      parameters:
+        - { name: restore, in: query, description: "Brings back one that was deleted.", schema: { type: boolean } }
       requestBody:
         required: true
         content:
@@ -369,6 +424,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Transaction" }
+        "410": { $ref: "#/components/responses/Deleted" }
         default: { $ref: "#/components/responses/Problem" }
   /api/transactions/{id}:
     parameters:
@@ -533,6 +589,7 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ID" }
         "201": { $ref: "#/components/responses/ID" }
+        "410": { $ref: "#/components/responses/Deleted" }
         default: { $ref: "#/components/responses/Problem" }
   /api/plans/{id}:
     parameters:
@@ -641,6 +698,16 @@ components:
       schema: { $ref: "#/components/schemas/Month" }
 
   responses:
+    LoginAgain:
+      description: The login is not recent enough for this. Sign in again.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Deleted:
+      description: It was recorded and then deleted, so it does not come back.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     Problem:
       description: Error
       content:

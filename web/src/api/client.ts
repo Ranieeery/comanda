@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 
+import { setOffline } from '../offline/connection'
 import type { components, paths } from './schema'
 
 export type Account = components['schemas']['Account']
@@ -44,8 +45,10 @@ export async function send<T>(call: Promise<{ data?: T; error?: unknown; respons
   try {
     result = await call
   } catch {
+    setOffline(true)
     throw new ApiError(0)
   }
+  setOffline(false)
   const { data, error, response } = result
   if (!response.ok) throw new ApiError(response.status, (error as Problem | undefined)?.fields)
   return data as T

@@ -30,6 +30,7 @@ var loadContract = sync.OnceValues(func() (c contract, err error) {
 
 func init() {
 	openapi3filter.RegisterBodyDecoder("application/x-ofx", openapi3filter.PlainBodyDecoder)
+	openapi3filter.RegisterBodyDecoder("text/csv", openapi3filter.PlainBodyDecoder)
 }
 
 // followsContract compares what the service did with api/openapi.yaml. The app trusts the types

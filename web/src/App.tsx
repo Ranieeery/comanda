@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { Transaction, User } from './api/client'
-import { cycleOf, useAccounts, useCycle, useMe } from './api/queries'
+import { ApiError, type Transaction, type User } from './api/client'
+import { cycleOf, forgetUser, isConfirmed, useAccounts, useCycle, useMe } from './api/queries'
 import { CyclePicker } from './components/CyclePicker'
 import { Failed } from './components/Failed'
+import { OfflineNote } from './components/OfflineNote'
 import { NameDialog } from './components/NameDialog'
 import { Nav, type Screen } from './components/Nav'
 import { Toast, type ToastMessage } from './components/Toast'
 import { type Preset, TransactionDialog } from './components/TransactionDialog'
 import { today } from './lib/dates'
+import { flush, type Pending, prune, useUnsent } from './offline/outbox'
 import { Budget } from './screens/Budget'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
 import { Outflows } from './screens/Outflows'
 import { PastCycles } from './screens/PastCycles'
 import { People } from './screens/People'
+import { returnKey } from './screens/Privacy'
 import { Plans } from './screens/Plans'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
@@ -25,7 +29,7 @@ export function App() {
   const me = useMe()
   if (me.isPending) return <main aria-busy="true" />
   if (me.data === undefined) return <main><Failed retry={me.refetch} /></main>
-  return me.data ? <SignedIn user={me.data} /> : <SignIn />
+  return me.data ? <SignedIn key={me.data.id} user={me.data} readAt={me.dataUpdatedAt} /> : <SignIn />
 }
 
 const titles: Record<Screen, string> = {
@@ -34,18 +38,25 @@ const titles: Record<Screen, string> = {
   comandas: 'Comandas', comanda: 'Comanda',
 }
 
-function SignedIn({ user }: { user: User }) {
+function SignedIn({ user, readAt }: { user: User; readAt: number }) {
   const [screen, id] = useScreen()
   const now = today(user.timezone)
   const [cycle, setCycle] = useState<string>() // undefined follows the current one
   const seen = useCycle(now, cycle)
   const current = useCycle(now).data?.id
   const go = (id: string) => setCycle(id === current ? undefined : id)
-  const [editing, setEditing] = useState<Transaction | Preset | 'new' | null>(null)
+  const [editing, setEditing] = useState<Transaction | Preset | Pending | 'new' | null>(null)
   const [firstAccount, setFirstAccount] = useState<Preset | 'new' | null>(null) // what comes after it
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
   const accounts = useAccounts()
+  useOutbox(user.id, readAt)
+  useNewDay(now)
+  useEffect(() => { // back from the login that some actions ask for
+    const back = sessionStorage.getItem(returnKey)
+    sessionStorage.removeItem(returnKey)
+    if (back) location.hash = back
+  }, [])
 
   useEffect(() => {
     document.title = `${titles[screen]} | Comanda`
@@ -58,8 +69,8 @@ function SignedIn({ user }: { user: User }) {
   }
 
   // The first thing to record is an account.
-  const edit = (what: Transaction | Preset | 'new') => {
-    if (accounts.data?.length === 0 && (what === 'new' || !('id' in what))) setFirstAccount(what)
+  const edit = (what: Transaction | Preset | Pending | 'new') => {
+    if (accounts.data?.length === 0 && (what === 'new' || 'person' in what)) setFirstAccount(what)
     else setEditing(what)
   }
 
@@ -68,6 +79,7 @@ function SignedIn({ user }: { user: User }) {
     <>
       <Nav screen={screen} add={() => edit('new')} />
       <main tabIndex={-1}>
+        <OfflineNote since={seen.dataUpdatedAt} timezone={user.timezone} now={now} />
         {screen === 'inicio' && <Home {...shared} notify={setToast} />}
         {screen === 'extrato' && <Statement {...shared} />}
         {screen === 'plano' && <Budget now={now} notify={setToast} />}
@@ -85,7 +97,7 @@ function SignedIn({ user }: { user: User }) {
         {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
         {screen === 'parcelas' && <Plans now={now} notify={setToast} />}
         {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
-        {screen === 'ajustes' && <Settings user={user} notify={setToast} />}
+        {screen === 'ajustes' && <Settings user={user} now={now} notify={setToast} />}
       </main>
       {firstAccount && (
         <NameDialog kind="account" close={() => setFirstAccount(null)} saved={() => setEditing(firstAccount)} notify={setToast} />
@@ -93,7 +105,9 @@ function SignedIn({ user }: { user: User }) {
       {editing && (
         <TransactionDialog
           transaction={editing !== 'new' && 'id' in editing ? editing : undefined}
-          preset={editing !== 'new' && !('id' in editing) ? editing : undefined}
+          preset={editing !== 'new' && 'person' in editing ? editing : undefined}
+          draft={editing !== 'new' && 'body' in editing ? editing : undefined}
+          user={user.id}
           now={now}
           close={() => setEditing(null)}
           saved={show}
@@ -103,6 +117,46 @@ function SignedIn({ user }: { user: User }) {
       <Toast message={toast} close={closeToast} />
     </>
   )
+}
+
+/** Sends what was recorded without a connection, as soon as there seems to be one. */
+function useOutbox(user: string, readAt: number) {
+  const client = useQueryClient()
+  const waiting = useUnsent(user)
+  const send = useCallback(() => {
+    if (!isConfirmed(user)) return // it goes when the service says who this is
+    flush(user).then(
+      async (sent) => {
+        if (sent) await client.invalidateQueries()
+        prune(client.getQueryState(['cycle', undefined])?.dataUpdatedAt ?? 0)
+      },
+      (error: unknown) => {
+        if (error instanceof ApiError && error.status === 401) forgetUser()
+      },
+    )
+  }, [client, user])
+  useEffect(() => {
+    const seen = () => document.visibilityState === 'visible' && send()
+    send()
+    addEventListener('online', send)
+    document.addEventListener('visibilitychange', seen)
+    const timer = waiting ? setInterval(seen, 20_000) : undefined
+    return () => {
+      removeEventListener('online', send)
+      document.removeEventListener('visibilitychange', seen)
+      clearInterval(timer)
+    }
+  }, [send, waiting, readAt])
+}
+
+/** The cycle and what is late depend on the day. */
+function useNewDay(now: string) {
+  const client = useQueryClient()
+  const day = useRef(now)
+  useEffect(() => {
+    if (day.current !== now) void client.invalidateQueries()
+    day.current = now
+  }, [client, now])
 }
 
 /** The screen in the address, and what it shows: #comanda/ID. */

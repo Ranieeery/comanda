@@ -34,6 +34,18 @@ Depois disso, os próximos envios não recebem acessos até você rodar o últim
 
 O Worker muda pouco: `npx wrangler deploy`, dentro de `deploy`.
 
+## Quem pode entrar
+
+A lista fica no segredo `allowed-emails`, separada por vírgulas. Crie uma versão nova dele com a
+lista inteira, destrua a antiga e reinicie o serviço, que só lê os segredos ao iniciar:
+
+```sh
+gcloud run services update comanda --region southamerica-east1 --update-labels lista=$(date +%s)
+```
+
+Quem saiu da lista perde o acesso no primeiro pedido que fizer. Quem entra precisa estar também
+entre os usuários de teste do projeto no Google.
+
 ## Aviso de backup
 
 O Google Cloud manda um e-mail ao dono se passar 25 horas sem uma cópia bem-sucedida, seja por

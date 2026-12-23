@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
@@ -61,8 +63,19 @@ func (s *server) googleRoutes(mux *http.ServeMux, config GoogleLogin) {
 			Scopes:      []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 	}
+	s.access = map[string]bool{}
+	for _, email := range config.AllowedEmails {
+		s.access[string(g.accessOf(email))] = true
+	}
 	mux.HandleFunc("GET "+googlePath, s.limitLogin(g.start))
 	mux.HandleFunc("GET "+googlePath+"/callback", s.limitLogin(g.callback))
+}
+
+// accessOf identifies an email without revealing it to whoever reads the database.
+func (g *googleLogin) accessOf(email string) []byte {
+	mac := hmac.New(sha256.New, []byte(g.ClientSecret))
+	mac.Write([]byte("access:" + strings.ToLower(email)))
+	return mac.Sum(nil)
 }
 
 // start sends the browser to Google. The cookie ties the answer to this browser, so nobody can
@@ -94,7 +107,7 @@ func (g *googleLogin) callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?login="+outcome, http.StatusSeeOther)
 		return
 	}
-	g.setCookie(w, sessionCookie, token, int(store.SessionLifetime.Seconds()))
+	g.startSession(w, r, token)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -137,7 +150,7 @@ func (g *googleLogin) signIn(r *http.Request, saved string) (token, outcome stri
 	if person.Name == "" {
 		person.Name = person.Email
 	}
-	token, err = g.db.SignIn(ctx, "google", id.Subject, person.Name)
+	token, err = g.db.SignIn(ctx, "google", id.Subject, person.Name, store.Login{Device: device(r.UserAgent()), Access: g.accessOf(person.Email)})
 	if err != nil {
 		return "", "failed", err
 	}

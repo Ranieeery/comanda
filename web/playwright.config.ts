@@ -10,6 +10,8 @@ export default defineConfig({
   projects: [
     { name: 'flows', testMatch: 'app.spec.ts' },
     { name: 'screens', testMatch: 'screens.spec.ts', dependencies: ['flows'] },
+    // The last one, because it deletes the user.
+    { name: 'control', testMatch: 'control.spec.ts', dependencies: ['screens'], use: { serviceWorkers: 'allow' } },
   ],
   forbidOnly: !!process.env.CI,
   timeout: 20_000,
@@ -17,6 +19,7 @@ export default defineConfig({
   use: {
     baseURL: url,
     channel: process.env.PLAYWRIGHT_CHANNEL, // such as msedge, to use an installed browser
+    serviceWorkers: 'block', // they would answer before the routes of the tests
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
     viewport: { width: 390, height: 844 },
