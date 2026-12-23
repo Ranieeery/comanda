@@ -86,7 +86,8 @@ const subscribe = (listener: () => void) => {
 
 /** When the browser has a button, only with it ready: the menu would be a worse answer. */
 const inviting = () => {
-  if (installed || answer === 'installed' || Date.now() - Number(answer) < month) return false
+  if (installed || Date.now() - Number(answer) < month) return false
+  if (answer === 'installed') return !!event // the browser only offers it again after it was removed
   return !!event || (matchMedia('(pointer: coarse)').matches && ['ios', 'menu'].includes(way()))
 }
 

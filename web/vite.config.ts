@@ -18,7 +18,7 @@ const serviceWorker: Plugin = {
       const files = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', ...built.sort().map((name) => `/${name}`)]
       const page = bundle['index.html']
       const source = readFileSync('src/sw.js', 'utf8')
-      const version = hash(files.join() + source + (page?.type === 'asset' ? String(page.source) : ''))
+      const version = hash(files.join() + source + readFileSync('public/manifest.webmanifest', 'utf8') + (page?.type === 'asset' ? String(page.source) : ''))
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const version = '${version}'\nconst files = ${JSON.stringify(files)}\n${source}` })
     },
   },

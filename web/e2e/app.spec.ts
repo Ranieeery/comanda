@@ -669,6 +669,14 @@ test('invites to install the app', async ({ page, browser }) => {
   await expect(page.locator('body')).toHaveAttribute('data-asked', 'yes')
   await expect(note(page)).toHaveCount(0)
 
+  // Who removed the app is invited again, because the browser only offers what is not installed.
+  await page.evaluate(() => dispatchEvent(new Event('appinstalled')))
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+  await offer(page)
+  await expect(note(page)).toBeVisible()
+
   // Without the offer there is no card, because the button would not install it.
   await page.evaluate(() => localStorage.removeItem('comanda.invite'))
   await page.reload()
