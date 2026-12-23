@@ -18,7 +18,8 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   use: {
     baseURL: url,
-    channel: process.env.PLAYWRIGHT_CHANNEL, // such as msedge, to use an installed browser
+    // The whole browser, because the reduced one has no notifications. Or an installed one, such as msedge.
+    channel: process.env.PLAYWRIGHT_CHANNEL ?? 'chromium',
     serviceWorkers: 'block', // they would answer before the routes of the tests
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
