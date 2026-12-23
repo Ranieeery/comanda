@@ -88,3 +88,9 @@ isso, convites só depois da entrega 5.
 **Descartado:** gerar o servidor a partir do contrato, ou o contrato a partir do servidor.
 **Por quê:** um arquivo só descreve a API para os dois lados. Os testes acusam qualquer resposta
 fora dele, sem código gerado no serviço.
+
+### D18. Poucas dependências no front-end
+**Escolhido:** React, TanStack Query e CSS puro. As telas ficam depois do `#` da URL.
+**Descartado:** biblioteca de componentes, de rotas e de formulários.
+**Por quê:** são três telas. O TanStack Query relê os dados quando o app volta ao primeiro plano,
+o que mantém celular e computador iguais.

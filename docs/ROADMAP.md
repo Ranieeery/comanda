@@ -11,10 +11,10 @@ bater com a fatura do Nubank, centavo por centavo.
 - [x] Serviço Go com PostgreSQL e migrações
 - [x] Isolamento por usuário no código e no banco
 - [x] Sessões e modo local
-- [ ] Front-end embutido
+- [x] Front-end embutido
 - [ ] Login com Google e lista de e-mails
 - [x] API de contas, categorias e lançamento manual
-- [ ] Telas de contas, categorias e lançamento manual
+- [x] Telas de contas, categorias e lançamento manual
 - [ ] CI, deploy, alerta de orçamento e backup
 
 **Pronta quando** um lançamento feito no celular aparece no computador, um usuário não lê os
@@ -26,6 +26,7 @@ dados de outro nem com o filtro do código removido, e um backup foi restaurado.
 - [ ] Revisão, conciliação e opção de desfazer
 - [ ] Parcelas, com término, estorno e antecipação
 - [ ] Transferências e pagamento de fatura
+- [ ] Categoria lembrada por loja
 
 **Pronta quando** importar o mesmo arquivo duas vezes não muda nada, e a primeira importação
 mostra as parcelas futuras e quando cada uma acaba.

@@ -7,8 +7,8 @@ App de finanças pessoais que responde a uma pergunta: **quanto ainda posso gast
 Ele segue o ciclo da fatura do cartão em vez do mês do calendário, sabe quando cada
 parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no seu cartão.
 
-**Status:** início do desenvolvimento. A API já registra contas, categorias
-e lançamentos, isolados por usuário, mas ainda não há telas. Veja o [roadmap](docs/ROADMAP.md).
+**Status:** início do desenvolvimento. Já dá para registrar o que entra e o que sai, por
+conta e categoria, no celular e no computador. Os recursos abaixo vêm a seguir. Veja o [roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 
@@ -35,8 +35,9 @@ Requer Docker.
 
 ```sh
 docker compose up -d --build --wait
-curl http://localhost:8090/ready
 ```
+
+Depois, abra <http://localhost:8090>.
 
 Essa cópia não tem senha e só responde na sua máquina. Não abra a porta dela para a rede.
 
@@ -48,14 +49,21 @@ Requer Go 1.27 e Docker. Os testes de integração sobem o próprio PostgreSQL.
 go test ./...
 ```
 
-A API está descrita em [api/openapi.yaml](api/openapi.yaml). Depois de mudar esse arquivo,
-atualize os tipos do front-end, com Node 26:
+O front-end requer Node 26. Os testes de navegador sobem a própria cópia do app, separada da que
+você usa:
 
 ```sh
 cd web
 npm ci
-npm run api
+npm test
+npx playwright install chromium
+npm run e2e
 ```
+
+Para mexer nas telas, deixe o app rodando e use `npm run dev`.
+
+A API está descrita em [api/openapi.yaml](api/openapi.yaml). Depois de mudar esse arquivo,
+rode `npm run api` em `web` para atualizar os tipos do front-end.
 
 ## Documentação
 

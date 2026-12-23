@@ -1,0 +1,62 @@
+import { type ComponentProps, useState } from 'react'
+
+import { useAccounts, useCategories, useSignOut } from '../api/queries'
+import { Failed } from '../components/Failed'
+import { kindNames, NameDialog } from '../components/NameDialog'
+import type { ToastMessage } from '../components/Toast'
+
+type Editing = Pick<ComponentProps<typeof NameDialog>, 'kind' | 'item'>
+
+export function Settings({ notify }: { notify: (message: ToastMessage) => void }) {
+  const accounts = useAccounts()
+  const categories = useCategories()
+  const signOut = useSignOut()
+  const [editing, setEditing] = useState<Editing | null>(null)
+
+  const list = (kind: Editing['kind'], items: { id: string; name: string; detail?: string }[] | undefined, query: { isError: boolean; refetch: () => unknown }) =>
+    items ? (
+      <ul className="rows">
+        {items.map((item) => (
+          <li key={item.id}>
+            <button className="row" onClick={() => setEditing({ kind, item })}>
+              <b>{item.name}</b>
+              <span className="soft">{item.detail}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      query.isError && <Failed retry={query.refetch} />
+    )
+
+  return (
+    <>
+      <header className="top">
+        <h1>Ajustes</h1>
+      </header>
+      <div className="page">
+        <section>
+          <div className="head">
+            <h2>Contas</h2>
+            <button className="link" onClick={() => setEditing({ kind: 'account' })}>Adicionar conta</button>
+          </div>
+          {list('account', accounts.data?.map((a) => ({ ...a, detail: kindNames[a.kind] })), accounts)}
+          {accounts.data?.length === 0 && <p className="soft">Nenhuma conta ainda.</p>}
+        </section>
+        <section className="block">
+          <div className="head">
+            <h2>Categorias</h2>
+            <button className="link" onClick={() => setEditing({ kind: 'category' })}>Adicionar categoria</button>
+          </div>
+          {list('category', categories.data, categories)}
+        </section>
+        <section className="block">
+          <button className="btn quiet" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined, { onError: () => notify({ text: 'Não consegui sair. Tente de novo.' }) })}>
+            Sair
+          </button>
+        </section>
+      </div>
+      {editing && <NameDialog {...editing} close={() => setEditing(null)} notify={notify} />}
+    </>
+  )
+}

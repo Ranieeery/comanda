@@ -2,6 +2,8 @@ module github.com/Ranieeery/comanda
 
 go 1.27.5
 
+ignore ./web/node_modules
+
 require (
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/jackc/pgx/v5 v5.13.0

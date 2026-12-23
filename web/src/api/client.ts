@@ -9,4 +9,27 @@ export type Transaction = components['schemas']['Transaction']
 export type User = components['schemas']['User']
 
 /** Typed calls to the service, from the same origin. `npm run api` updates the types. */
-export const api = createClient<paths>()
+export const api = createClient<paths>({
+  // The first access after a while wakes up the service and the database, which takes seconds.
+  fetch: (request) => fetch(request, { signal: AbortSignal.timeout(20_000) }),
+})
+
+/** An answer other than success. `status` 0 means that the service did not answer. */
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly fields: Record<string, string> = {}) {
+    super(`the service answered ${status}`)
+  }
+}
+
+/** Gives the data of a call, or throws an ApiError. */
+export async function send<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+  let result
+  try {
+    result = await call
+  } catch {
+    throw new ApiError(0)
+  }
+  const { data, error, response } = result
+  if (!response.ok) throw new ApiError(response.status, (error as Problem | undefined)?.fields)
+  return data as T
+}

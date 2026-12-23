@@ -1,0 +1,36 @@
+import { Fragment } from 'react'
+
+import type { Transaction } from '../api/client'
+import { useAccounts, useCategories } from '../api/queries'
+import { dayTitle } from '../lib/dates'
+import { money } from '../lib/money'
+
+type Props = { transactions: Transaction[]; now: string; edit: (transaction: Transaction) => void }
+
+/** Grouped by day, in the order given by the service: newest first. */
+export function TransactionList({ transactions, now, edit }: Props) {
+  const accounts = new Map(useAccounts().data?.map((a) => [a.id, a.name]))
+  const categories = new Map(useCategories().data?.map((c) => [c.id, c.name]))
+  return (
+    <ul className="rows">
+      {transactions.map((t, i) => (
+        <Fragment key={t.id}>
+          {t.date !== transactions[i - 1]?.date && <li className="day">{dayTitle(t.date, now)}</li>}
+          <li>
+            <button className="row" onClick={() => edit(t)}>
+              <span>
+                <b>{t.description}</b>
+                <small>{categories.get(t.category_id ?? '') ?? 'Sem categoria'}</small>
+              </span>
+              <span className={t.amount_cents > 0 ? 'in' : undefined}>
+                {t.amount_cents > 0 && '+'}
+                {money(Math.abs(t.amount_cents))}
+                <small>{accounts.get(t.account_id)}</small>
+              </span>
+            </button>
+          </li>
+        </Fragment>
+      ))}
+    </ul>
+  )
+}

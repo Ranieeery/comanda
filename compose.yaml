@@ -13,7 +13,7 @@ services:
       - source: app-role
         target: /docker-entrypoint-initdb.d/app-role.sql
     volumes: [pgdata:/var/lib/postgresql]
-    ports: ["127.0.0.1:5434:5432"]
+    ports: ["127.0.0.1:${COMANDA_DB_PORT:-5434}:5432"]
     healthcheck:
       # Over TCP: the temporary server of the first start only listens on a socket.
       test: pg_isready -U comanda_owner -d comanda -h 127.0.0.1
@@ -38,7 +38,7 @@ services:
       PUBLIC_URL: http://localhost:8090
       LOCAL_LOGIN: "true" # no password, safe only while the port below starts with 127.0.0.1
       LOCAL_LOGIN_PORT_IS_PRIVATE: "true"
-    ports: ["127.0.0.1:8090:8080"]
+    ports: ["127.0.0.1:${COMANDA_PORT:-8090}:8080"]
     healthcheck:
       test: ["CMD", "/comanda", "healthcheck"]
       interval: 2s

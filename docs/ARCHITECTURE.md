@@ -24,7 +24,7 @@ flowchart LR
   J -- "cifra e envia" --> R
 ```
 
-O binário Go serve a API e os arquivos do front-end. Há um deploy só, uma origem só e nenhum
+O binário Go serve a API e os arquivos do front-end, que o Vite gera em `web/dist`. Há um deploy só, uma origem só e nenhum
 CORS. Para rodar por conta própria, bastam o app e um PostgreSQL.
 
 A API é descrita em [openapi.yaml](../api/openapi.yaml), escrito à mão. Dele saem os tipos do

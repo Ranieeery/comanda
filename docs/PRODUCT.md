@@ -99,7 +99,12 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 
 - Pensada primeiro para o celular, com telas próprias para o computador.
 - "Posso gastar" domina a tela inicial.
-- Visual limpo de fintech, com temas claro e escuro. Referências: Visor e Pierre.
+- Visual limpo de fintech, com temas claro e escuro, conforme o aparelho.
+- O elemento marcante é a comanda de papel: amarela para o número principal do usuário, e nas
+  outras cores do talão (rosa, azul, verde) para cada pessoa. O resto da tela é neutro.
+- Abaixo do "posso gastar", o app mostra quanto dá por dia até o fechamento.
+- Títulos usam "Comanda de Ana", sem artigo, porque o app não sabe o gênero da pessoa.
+- Até existir o ciclo, na entrega 3, a tela inicial mostra os gastos do mês do calendário.
 - Interface em português do Brasil.
 
 ## Fora da v1

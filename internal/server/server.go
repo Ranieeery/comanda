@@ -1,7 +1,8 @@
-// Package server is the HTTP API.
+// Package server is the HTTP API, and serves the front end.
 package server
 
 import (
+	"io/fs"
 	"log/slog"
 	"net/http"
 
@@ -11,6 +12,7 @@ import (
 type Options struct {
 	Secure     bool // the browser reaches the app over HTTPS
 	LocalLogin bool // see config.Config
+	Site       fs.FS
 }
 
 type server struct {
@@ -31,6 +33,7 @@ func New(db *store.Store, opts Options) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		problem(w, http.StatusNotFound, "no such operation")
 	})
+	mux.HandleFunc("/", site(opts.Site))
 
 	// Refuses state changes started by other sites, on top of the SameSite cookie.
 	sameOrigin := http.NewCrossOriginProtection()

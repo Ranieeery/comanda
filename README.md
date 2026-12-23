@@ -8,8 +8,8 @@ It follows the credit card billing cycle instead of the calendar month, knows wh
 installment plan ends, and keeps a tab (a *comanda*) for every person who bought something
 on your card.
 
-**Status:** early development. The API already records accounts, categories and
-transactions, isolated by user, but there are no screens yet. See the [roadmap](docs/ROADMAP.md).
+**Status:** early development. You can record what comes in and goes out, by
+account and category, on the phone and on the computer. The features below come next. See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 
@@ -36,8 +36,9 @@ Requires Docker.
 
 ```sh
 docker compose up -d --build --wait
-curl http://localhost:8090/ready
 ```
+
+Then open <http://localhost:8090>.
 
 This copy has no password and answers only on your machine. Do not open its port to the
 network.
@@ -50,14 +51,21 @@ Requires Go 1.27 and Docker. The integration tests start their own PostgreSQL.
 go test ./...
 ```
 
-The API is described in [api/openapi.yaml](api/openapi.yaml). After changing that file, update
-the front-end types, with Node 26:
+The front end requires Node 26. The browser tests start their own copy of the app, apart from
+the one you use:
 
 ```sh
 cd web
 npm ci
-npm run api
+npm test
+npx playwright install chromium
+npm run e2e
 ```
+
+To work on the screens, keep the app running and use `npm run dev`.
+
+The API is described in [api/openapi.yaml](api/openapi.yaml). After changing that file, run
+`npm run api` in `web` to update the front-end types.
 
 ## Documentation
 

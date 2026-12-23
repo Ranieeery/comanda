@@ -15,6 +15,12 @@
 # Dependências do front-end
 node_modules/
 
+# Front-end gerado. O marcador fica porque o Go exige a pasta para compilar
+web/dist/*
+!web/dist/.gitkeep
+web/test-results/
+web/playwright-report/
+
 # Backups
 *.dump
 *.age

@@ -1,6 +1,6 @@
 // Command comanda serves the personal finance app.
 //
-//	comanda [serve]      runs the API
+//	comanda [serve]      runs the API and the front end
 //	comanda migrate      applies the pending database migrations
 //	comanda healthcheck  asks a running server if it is ready
 package main
@@ -20,6 +20,7 @@ import (
 	"github.com/Ranieeery/comanda/internal/config"
 	"github.com/Ranieeery/comanda/internal/server"
 	"github.com/Ranieeery/comanda/internal/store"
+	"github.com/Ranieeery/comanda/web"
 )
 
 func main() {
@@ -66,6 +67,7 @@ func serve(ctx context.Context) error {
 		Addr: cfg.Addr,
 		Handler: server.New(db, server.Options{
 			Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin,
+			Site: web.Files(),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
