@@ -25,7 +25,7 @@ export function Budget({ now, notify }: { now: string; notify: (message: ToastMe
         {query.isPending && <p className="empty soft" role="status">Carregando</p>}
         {cycle && (
           <>
-            <section>
+            <section className="card tight">
               <ul className="rows">
                 <li>
                   <button className="row" onClick={() => setEditing('plan')}>
@@ -62,7 +62,7 @@ export function Budget({ now, notify }: { now: string; notify: (message: ToastMe
                 </li>
               </ul>
             </section>
-            <section className="block">
+            <section className="card">
               <div className="head">
                 <h2>Gastos fixos</h2>
                 <button className="link" onClick={() => setEditing('fixed')}>Adicionar gasto fixo</button>

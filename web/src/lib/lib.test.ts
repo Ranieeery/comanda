@@ -4,16 +4,29 @@ import type { Cycle, Fixed, Plan, Transaction } from '../api/client'
 import { explainGap } from './check'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
+import { setHidden } from './hidden'
 import { invoicesOf } from './invoices'
-import { amount, money, typedCents } from './money'
+import { amount, money, roughly, typedCents } from './money'
+import { paceOf } from './pace'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
-import { byCategory, matching, noCategory, spentIn } from './summary'
+import { byCategory, categoriesBefore, changeOf, matching, noCategory, spentIn } from './summary'
 
 describe('money', () => {
   it('formats cents', () => {
     expect(money(123456)).toBe('R$\u00a01.234,56')
     expect(money(-5)).toBe('−R$\u00a00,05')
     expect(amount(-100_000_000_000)).toBe('1.000.000.000,00')
+  })
+  it('hides everything but what is being typed', () => {
+    const kept = new Map<string, string>()
+    Object.assign(globalThis, { localStorage: { setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } })
+    expect(roughly(-123456)).toBe('R$\u00a01.235')
+    setHidden(true)
+    expect([money(123456), money(-5), roughly(99), amount(1234)]).toEqual(['R$\u00a0••••', 'R$\u00a0••••', 'R$\u00a0••••', '12,34'])
+    expect(kept.size).toBe(1)
+    setHidden(false)
+    expect(money(-5)).toBe('−R$\u00a00,05')
+    expect(kept.size).toBe(0)
   })
   it('reads what was typed, cents first', () => {
     expect(typedCents('')).toBe(0)
@@ -55,14 +68,15 @@ describe('summary', () => {
     id: '', account_id: '', category_id: category, date: '2026-12-01', amount_cents: cents, description: '',
     kind: kind ?? (cents < 0 ? 'expense' : 'income'), fixed_id: null, person_id: null, shares: [], installment: null, expected: false,
   })
+  const market = { id: 'a', name: 'Mercado', icon: 'cart' as const }
   it('adds up each category, without what came in', () => {
-    const got = byCategory([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [{ id: 'a', name: 'Mercado' }])
-    expect(got).toEqual([{ id: noCategory, name: 'Sem categoria', cents: 310 }, { id: 'a', name: 'Mercado', cents: 150 }])
+    const got = byCategory([spend(-100, 'a'), spend(500_000), spend(-300), spend(-50, 'a'), spend(-10, 'deleted')], [market])
+    expect(got).toEqual([{ id: noCategory, name: 'Sem categoria', icon: 'tag', cents: 310 }, { ...market, cents: 150 }])
   })
   it('subtracts refunds and leaves transfers out', () => {
     const got = byCategory([spend(-1000, 'a'), spend(300, 'a', 'refund'), spend(-5000, null, 'transfer'), spend(5000, null, 'transfer'), spend(200, 'b', 'refund')],
-      [{ id: 'a', name: 'Mercado' }, { id: 'b', name: 'Lazer' }])
-    expect(got).toEqual([{ id: 'a', name: 'Mercado', cents: 700 }])
+      [market, { id: 'b', name: 'Lazer', icon: 'ticket' }])
+    expect(got).toEqual([{ ...market, cents: 700 }])
   })
   it('separates the card from the account, with the part of other people', () => {
     const on = (account_id: string, t: Transaction, shared = 0) => ({ ...t, account_id, shares: shared ? [{ person_id: 'p', amount_cents: shared }] : [] })
@@ -70,12 +84,60 @@ describe('summary', () => {
     expect(spentIn(all, [{ id: 'card' }])).toEqual({ cents: 700, shared: 300 })
     expect(spentIn(all, [{ id: 'bank' }])).toEqual({ cents: 50, shared: 0 })
   })
-  it('groups the smallest ones', () => {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
-    const slices = byCategory(ids.map((id, i) => spend(-(i + 1), id)), ids.map((id) => ({ id, name: id })))
-    expect(slices).toHaveLength(6)
-    expect(slices.at(-1)).toEqual({ name: 'Outras', cents: 3 })
-    expect(slices.reduce((sum, s) => sum + s.cents, 0)).toBe(28)
+  // Cycles from the 24th to the 24th, on 22 December: two days are still to come.
+  const cycle = { from: '2026-11-24', to: '2026-12-24', current: true, days_left: 3 } as Cycle
+  const on = (date: string, cents: number, more: Partial<Transaction> = {}) => ({ ...spend(-cents, 'a'), date, ...more })
+  it('compares with the same point of the cycle before', () => {
+    const plan = { plan_id: 'p', number: 1, count: 3 }
+    const before = [on('2026-10-25', 1000), on('2026-11-20', 200), on('2026-11-21', 40), on('2026-11-22', 9999), on('2026-11-23', 5, { installment: plan })]
+    expect(categoriesBefore(before, cycle, '2026-12-22', [market])).toEqual(new Map([['a', 1245]]))
+    expect(categoriesBefore(before, { ...cycle, current: false }, '2027-01-10', [market])).toEqual(new Map([['a', 11244]])) // both are over
+  })
+  it('does not compare with a cycle that was recorded from the middle on, nor before it starts', () => {
+    const late = [on('2026-11-15', 1000), on('2026-10-25', 100, { installment: { plan_id: 'p', number: 1, count: 3 } })]
+    expect(categoriesBefore(late, cycle, '2026-12-22', [market])).toBeNull()
+    expect(categoriesBefore([on('2026-10-25', 1000)], { ...cycle, current: false }, '2026-11-01', [market])).toBeNull()
+  })
+  it('says how much it changed', () => {
+    expect(changeOf(77, 100)).toEqual({ text: '23% a menos', tone: 'good' })
+    expect(changeOf(150, 100)).toEqual({ text: '50% a mais', tone: 'bad' })
+    expect(changeOf(1001, 1000)).toEqual({ text: 'igual', tone: 'same' })
+    expect(changeOf(100)).toEqual({ text: 'novo', tone: 'same' })
+    expect(changeOf(50_000, 100)).toEqual({ text: '500 vezes', tone: 'bad' })
+  })
+})
+
+describe('pace', () => {
+  const spend = (date: string, cents: number, more: Partial<Transaction> = {}): Transaction => ({
+    id: '', account_id: '', category_id: null, date, amount_cents: -cents, description: '', kind: cents > 0 ? 'expense' : 'refund',
+    fixed_id: null, person_id: null, shares: [], installment: null, expected: false, ...more,
+  })
+  // Ten days, and R$ 100,00 for occasional spending.
+  const cycle = (occasional: number, more: Partial<Cycle> = {}) =>
+    ({ from: '2026-12-01', to: '2026-12-10', current: true, plan: { income_cents: 1, save_cents: 0 }, fixed: [{ id: 'rent' }], totals: { occasional_cents: occasional }, left_cents: 10_000 - occasional, ...more }) as Cycle
+  it('adds up the occasional spending of each day', () => {
+    const all = [
+      spend('2026-11-28', 100), // the bank put it in this cycle
+      spend('2026-12-02', 1000, { shares: [{ person_id: 'p', amount_cents: 400 }] }),
+      spend('2026-12-03', -200),
+      spend('2026-12-03', 5000, { fixed_id: 'rent' }),
+      spend('2026-12-03', 5000, { installment: { plan_id: 'p', number: 1, count: 2 } }),
+      spend('2026-12-03', 300, { fixed_id: 'one that no longer exists' }),
+      spend('2026-12-09', 700), // still to come
+      spend('2026-12-01', 5000, { kind: 'transfer' }),
+    ]
+    const pace = paceOf(cycle(1500), all, '2026-12-04')!
+    expect(pace.spent).toEqual([100, 700, 800, 800])
+    expect([pace.room, pace.days, pace.expected(3), pace.expected(9)]).toEqual([10_000, 10, 4000, 10_000])
+  })
+  it('counts what still waits in this device', () => {
+    expect(paceOf(cycle(900), [spend('2026-12-01', 500)], '2026-12-02')!.spent).toEqual([500, 900])
+  })
+  it('has nothing to say without a plan, without room, or before the cycle starts', () => {
+    expect(paceOf(cycle(0, { plan: null }), [], '2026-12-02')).toBeNull()
+    expect(paceOf(cycle(500, { left_cents: -500 }), [], '2026-12-02')).toBeNull()
+    expect(paceOf(cycle(0, { current: false }), [], '2026-11-20')).toBeNull()
+    expect(paceOf(cycle(500, { current: false }), [spend('2026-12-10', 500)], '2027-01-20')!.spent).toHaveLength(10)
   })
 })
 

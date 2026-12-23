@@ -26,7 +26,7 @@ export function Notices({ notify }: { notify: (message: ToastMessage) => void })
   }
 
   return (
-    <section className="block">
+    <section className="card">
       <div className="head"><h2>Avisos</h2></div>
       <p className="soft">
         Um dia antes de algo vencer e quando uma comanda atrasa, perto das 9h. O aviso não mostra valores, porque aparece na tela bloqueada.

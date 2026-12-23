@@ -59,6 +59,13 @@ renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocas
   próximo ciclo.
 - Ao lançar uma compra, o app mostra antes quanto ainda dará para gastar.
 
+### Ritmo de gastos
+
+- Compara os gastos ocasionais até hoje com gastar o mesmo valor todo dia, do começo ao fim do ciclo.
+- O total é o que sobra da renda depois de guardar, dos gastos fixos e das parcelas.
+- Fixos e parcelas ficam fora, porque já estão comprometidos e caem em dias próprios.
+- Não aparece sem renda informada, nem quando não sobra nada para gastos ocasionais.
+
 **Virada do ciclo.** O número recomeça do zero. A sobra soma ao que foi guardado e o estouro
 desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 
@@ -125,6 +132,10 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 ### Categorias
 
 - O app lembra a última categoria usada em cada loja e a aplica.
+- Cada categoria tem um ícone com uma cor. As iniciais já vêm com o seu, e uma nova começa com a etiqueta.
+- Cada uma é comparada com o ciclo anterior na mesma altura, ou seja, faltando os mesmos dias para o
+  fechamento. As parcelas contam inteiras nos dois.
+- Sem comparação quando o ciclo anterior foi lançado só pela metade, como no primeiro mês de uso.
 - Tocar em uma categoria mostra os gastos dela no ciclo. A busca do extrato olha os últimos 12 meses.
 - A pessoa é só sugerida, porque a mesma loja pode ser sua ou de outra pessoa.
 
@@ -157,8 +168,9 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 A aparência e os padrões estão em [DESIGN.md](DESIGN.md). O que é regra do produto:
 
 - "Posso gastar" domina a tela inicial, com quanto dá por dia até o fechamento.
-- Logo depois, o app separa o que está na fatura, o que saiu direto da conta e o limite livre. Esses
-  valores são inteiros, com a parte de outras pessoas indicada.
+- Logo depois, o app separa o que está na fatura, o que já ocupa as próximas, o limite livre e o que
+  saiu direto da conta. Esses valores são inteiros, com a parte de outras pessoas indicada.
+- Dá para esconder os valores. A escolha vale para o aparelho e continua depois de fechar o app.
 - Sem renda informada, a tela inicial mostra os gastos do ciclo e convida a informar a renda.
 
 ## Fora da v1

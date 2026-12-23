@@ -39,6 +39,7 @@ const selectAccounts = `SELECT ` + accountColumns + ` FROM accounts WHERE user_i
 type Category struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
+	Icon string    `json:"icon"` // the app draws it
 }
 
 type Transaction struct {
@@ -106,17 +107,18 @@ func (s *Store) DeleteAccount(ctx context.Context, userID, id uuid.UUID) error {
 
 func (s *Store) Categories(ctx context.Context, userID uuid.UUID) ([]Category, error) {
 	return list[Category](ctx, s, userID, `
-		SELECT id, name FROM categories WHERE user_id = $1 ORDER BY name COLLATE "pt-BR-x-icu"`)
+		SELECT id, name, icon FROM categories WHERE user_id = $1 ORDER BY name COLLATE "pt-BR-x-icu"`)
 }
 
-func (s *Store) CreateCategory(ctx context.Context, userID uuid.UUID, name string) (Category, error) {
+func (s *Store) CreateCategory(ctx context.Context, userID uuid.UUID, name, icon string) (Category, error) {
 	return one[Category](ctx, s, userID, `
-		INSERT INTO categories (user_id, name) VALUES ($1, $2) RETURNING id, name`, name)
+		INSERT INTO categories (user_id, name, icon) VALUES ($1, $2, $3) RETURNING id, name, icon`, name, icon)
 }
 
-func (s *Store) RenameCategory(ctx context.Context, userID, id uuid.UUID, name string) (Category, error) {
+// UpdateCategory keeps the icon when it is empty.
+func (s *Store) UpdateCategory(ctx context.Context, userID, id uuid.UUID, name, icon string) (Category, error) {
 	return one[Category](ctx, s, userID, `
-		UPDATE categories SET name = $3 WHERE user_id = $1 AND id = $2 RETURNING id, name`, id, name)
+		UPDATE categories SET name = $3, icon = coalesce(nullif($4, ''), icon) WHERE user_id = $1 AND id = $2 RETURNING id, name, icon`, id, name, icon)
 }
 
 // DeleteCategory keeps the transactions, which stay without a category.

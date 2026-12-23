@@ -1,8 +1,9 @@
 import { type ComponentProps, useState } from 'react'
 
-import type { Account, User } from '../api/client'
+import type { Account, Category, User } from '../api/client'
 import { useAccounts, useCategories, useSignOut } from '../api/queries'
 import { Failed } from '../components/Failed'
+import { Tile } from '../components/icons'
 import { iosSteps } from '../components/InstallNote'
 import { kindNames, NameDialog } from '../components/NameDialog'
 import type { ToastMessage } from '../components/Toast'
@@ -27,13 +28,14 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
   const [leaving, setLeaving] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
 
-  const list = (kind: Editing['kind'], items: { id: string; name: string; detail?: string }[] | undefined, query: { isError: boolean; refetch: () => unknown }) =>
+  const list = (kind: Editing['kind'], items: { id: string; name: string; detail?: string; icon?: Category['icon'] }[] | undefined, query: { isError: boolean; refetch: () => unknown }) =>
     items ? (
       <ul className="rows">
         {items.map((item) => (
           <li key={item.id}>
             <button className="row" onClick={() => setEditing({ kind, item })}>
-              <b>{item.name}</b>
+              {item.icon && <Tile category={item.icon} />}
+              <span><b>{item.name}</b></span>
               {item.detail && <span className="soft">{item.detail}</span>}
             </button>
           </li>
@@ -54,7 +56,7 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
         <h1>Ajustes</h1>
       </header>
       <div className="page">
-        <section>
+        <section className="card">
           <div className="head">
             <h2>Contas</h2>
             <button className="link" onClick={() => setEditing({ kind: 'account' })}>Adicionar conta</button>
@@ -62,14 +64,14 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
           {list('account', accounts.data?.map((a) => ({ ...a, detail: a.kind === 'credit_card' ? cardDetail(a) : kindNames[a.kind] })), accounts)}
           {accounts.data?.length === 0 && <p className="soft">Nenhuma conta ainda.</p>}
         </section>
-        <section className="block">
+        <section className="card">
           <div className="head">
             <h2>Plano do ciclo</h2>
             <a className="link" href="#plano">Abrir</a>
           </div>
           <p className="soft">Renda, valor a guardar, gastos fixos e fechamento da fatura.</p>
         </section>
-        <section className="block">
+        <section className="card">
           <div className="head">
             <h2>Categorias</h2>
             <button className="link" onClick={() => setEditing({ kind: 'category' })}>Adicionar categoria</button>
@@ -79,7 +81,7 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
         <LockSetting user={user} notify={notify} />
         <Notices notify={notify} />
         {way !== 'installed' && (
-          <section className="block">
+          <section className="card">
             <div className="head">
               <h2>Instalar o app</h2>
               {way === 'button' && <button className="link" onClick={() => void install()}>Instalar</button>}
@@ -94,7 +96,7 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
           </section>
         )}
         <Privacy user={user} now={now} notify={notify} />
-        <section className="block">
+        <section className="card">
           <p className="soft">Usuário: {user.name}</p>
           {leaving && waiting > 0 && (
             <p className="late" role="alert">

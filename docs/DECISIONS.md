@@ -133,3 +133,9 @@ aparece na tela bloqueada.
 **Por quê:** o login com Google já funciona, e o que faltava era proteger o celular já desbloqueado.
 Um código próprio seria mais fraco que o do aparelho. Como a chave só precisa provar que é o mesmo
 aparelho, não há atestado para conferir, e o que sobra cabe em um arquivo.
+
+### D26. O ícone da categoria traz a cor
+**Descartado:** emoji, e escolher ícone e cor separados.
+**Por quê:** emoji muda de desenho em cada aparelho e pesa mais que os números. Com a cor no ícone, é um
+toque só, e ninguém monta uma combinação ilegível. O banco guarda só o nome do ícone, então mudar o
+desenho ou a cor não mexe nos dados. Um ícone novo precisa entrar no contrato, no servidor e no app.

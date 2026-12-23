@@ -137,10 +137,10 @@ type Card struct {
 	LimitCents   *int64    `json:"limit_cents"`
 	FreeCents    *int64    `json:"free_cents"` // null when the limit is not known
 	InvoiceCents int64     `json:"invoice_cents"`
+	ClosedCents  int64     `json:"closed_cents"` // what is still to be paid of the closed invoice
+	FutureCents  int64     `json:"future_cents"` // already in the next invoices
 	Closes       date.Date `json:"closes"`
 	Due          date.Date `json:"due"`
-
-	previous int64 // what is still to be paid of the closed invoice
 }
 
 // Use computes the open invoice and the free limit. Everything on the card takes the limit,
@@ -148,8 +148,8 @@ type Card struct {
 // the payment may not have been recorded.
 func (card *Card) Use(entries []Entry, calendar Calendar, today date.Date) {
 	open := calendar.Of(today)
-	var closed, paid, future int64
-	card.InvoiceCents = 0
+	var closed, paid int64
+	card.InvoiceCents, card.ClosedCents, card.FutureCents = 0, 0, 0
 	for _, e := range entries {
 		if e.AccountID != card.AccountID {
 			continue
@@ -164,16 +164,15 @@ func (card *Card) Use(entries []Entry, calendar Calendar, today date.Date) {
 		case e.Cycle == open.Add(-1):
 			closed -= e.AmountCents
 		case open.Before(e.Cycle):
-			future -= e.AmountCents
+			card.FutureCents -= e.AmountCents
 		}
 	}
 	card.Closes, card.Due = calendar.Closes(open), calendar.Due(open)
-	card.previous = 0
 	if !calendar.Due(open.Add(-1)).Before(today) {
-		card.previous = max(closed-paid, 0)
+		card.ClosedCents = max(closed-paid, 0)
 	}
 	if card.LimitCents != nil {
-		card.FreeCents = new(*card.LimitCents - card.previous - card.InvoiceCents - future)
+		card.FreeCents = new(*card.LimitCents - card.ClosedCents - card.InvoiceCents - card.FutureCents)
 	}
 }
 
@@ -218,7 +217,7 @@ func Outflows(entries []Entry, cards []Card, calendars map[uuid.UUID]Calendar, m
 	for _, card := range cards {
 		calendar := calendars[card.AccountID]
 		open := calendar.Of(today)
-		add(Outflow{Date: calendar.Due(open.Add(-1)), Kind: "invoice", Name: card.Name, AmountCents: card.previous, Final: true})
+		add(Outflow{Date: calendar.Due(open.Add(-1)), Kind: "invoice", Name: card.Name, AmountCents: card.ClosedCents, Final: true})
 		add(Outflow{Date: card.Due, Kind: "invoice", Name: card.Name, AmountCents: card.InvoiceCents + onCard[card.AccountID][0]})
 		next := onCard[card.AccountID][1]
 		for _, e := range entries {

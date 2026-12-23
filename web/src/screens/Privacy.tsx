@@ -32,7 +32,7 @@ export function Privacy({ user, now, notify }: Props) {
   }
   return (
     <>
-      <section className="block">
+      <section className="card">
         <div className="head"><h2>Onde você está conectado</h2></div>
         {devices.isError && !devices.data && <Failed retry={devices.refetch} />}
         <ul className="rows">
@@ -55,7 +55,7 @@ export function Privacy({ user, now, notify }: Props) {
           ))}
         </ul>
       </section>
-      <section className="block">
+      <section className="card">
         <div className="head"><h2>Seus dados</h2></div>
         <div className="stack">
           <button className="btn quiet" onClick={() => void download('csv')}>Exportar lançamentos para planilha</button>

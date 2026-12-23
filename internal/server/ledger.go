@@ -1,9 +1,11 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -31,7 +33,7 @@ func (s *server) ledgerRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/categories", s.signedIn(s.listCategories))
 	mux.HandleFunc("POST /api/categories", s.signedIn(s.createCategory))
-	mux.HandleFunc("PUT /api/categories/{id}", s.signedIn(s.renameCategory))
+	mux.HandleFunc("PUT /api/categories/{id}", s.signedIn(s.updateCategory))
 	mux.HandleFunc("DELETE /api/categories/{id}", s.signedIn(s.remove(s.db.DeleteCategory)))
 
 	mux.HandleFunc("GET /api/suggestion", s.signedIn(s.suggestion))
@@ -76,17 +78,41 @@ func (s *server) listCategories(w http.ResponseWriter, r *http.Request, session 
 }
 
 func (s *server) createCategory(w http.ResponseWriter, r *http.Request, session store.Session) {
-	if name, ok := readName(w, r); ok {
-		category, err := s.db.CreateCategory(r.Context(), session.UserID, name)
+	if name, icon, ok := readCategory(w, r); ok {
+		category, err := s.db.CreateCategory(r.Context(), session.UserID, name, cmp.Or(icon, "tag"))
 		s.answer(w, r, http.StatusCreated, category, err)
 	}
 }
 
-func (s *server) renameCategory(w http.ResponseWriter, r *http.Request, session store.Session) {
-	if id, name, ok := rename(w, r); ok {
-		category, err := s.db.RenameCategory(r.Context(), session.UserID, id, name)
+func (s *server) updateCategory(w http.ResponseWriter, r *http.Request, session store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if name, icon, ok := readCategory(w, r); ok {
+		category, err := s.db.UpdateCategory(r.Context(), session.UserID, id, name, icon)
 		s.answer(w, r, http.StatusOK, category, err)
 	}
+}
+
+// icons are the ones that the app knows how to draw. A test compares them with the contract.
+var icons = []string{
+	"tag", "home", "cart", "food", "bag", "car", "heart", "ticket", "repeat", "school", "money",
+	"pet", "gift", "plane", "bolt", "phone", "game", "cup", "tool", "dumbbell",
+}
+
+// readCategory gives an empty icon when none was sent.
+func readCategory(w http.ResponseWriter, r *http.Request) (name, icon string, ok bool) {
+	var in struct{ Name, Icon string }
+	if !read(w, r, &in) {
+		return "", "", false
+	}
+	bad := invalid{}
+	bad.text("name", &in.Name, maxName)
+	if in.Icon != "" && !slices.Contains(icons, in.Icon) {
+		bad["icon"] = "is not one of the known icons"
+	}
+	return in.Name, in.Icon, !bad.answered(w)
 }
 
 // listTransactions takes a cycle, or a period.

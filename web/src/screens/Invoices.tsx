@@ -1,8 +1,10 @@
 import { useState } from 'react'
 
 import { ApiError, type Cycle, type Plan } from '../api/client'
-import { useCycle, useDeletePlan, useEndPlan, usePlans } from '../api/queries'
+import { useAccounts, useCycle, useDeletePlan, useEndPlan, usePlans, useTransactions } from '../api/queries'
+import { CardLimit } from '../components/CardLimit'
 import { Dialog, Problem } from '../components/Dialog'
+import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
 import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
 import type { ToastMessage } from '../components/Toast'
@@ -15,10 +17,13 @@ type Notify = (message: ToastMessage) => void
 
 type Props = { now: string; month: string; go: (cycle: string) => void; notify: Notify }
 
-export function Plans({ now, month, go, notify }: Props) {
+/** The cards, and the instalments that are already in each invoice. */
+export function Invoices({ now, month, go, notify }: Props) {
   const query = useCycle(now)
   const cycle = query.data
   const plans = usePlans(cycle)
+  const transactions = useTransactions(cycle?.id)
+  const cards = useAccounts().data?.filter((a) => a.kind === 'credit_card') ?? []
   const failed = [query, plans].filter((q) => q.isError && !q.data)
   const [chosen, setChosen] = useState(month)
   const [editing, setEditing] = useState<Plan | null>(null)
@@ -27,11 +32,15 @@ export function Plans({ now, month, go, notify }: Props) {
   return (
     <>
       <header className="top">
-        <h1>Parcelas</h1>
+        <h1>Faturas</h1>
+        <Eye />
       </header>
       <div className="page">
         {failed.length > 0 && <Failed retry={() => failed.forEach((q) => void q.refetch())} />}
         {!failed.length && !plans.data && <p className="empty soft" role="status">Carregando</p>}
+        {cycle && transactions.data && cards.map((account) => (
+          <CardLimit key={account.id} cycle={cycle} account={account} transactions={transactions.data} several={cards.length > 1} now={now} notify={notify} />
+        ))}
         {plans.data?.length === 0 && (
           <div className="empty">
             <p>Nenhuma compra parcelada em aberto. Importe a fatura do cartão ou lance uma compra em mais de uma vez.</p>
@@ -39,13 +48,11 @@ export function Plans({ now, month, go, notify }: Props) {
           </div>
         )}
         {cycle && invoice && (
-          <>
+          <section className="card" aria-label="Parcelas">
             <InvoiceMonths invoices={invoices} chosen={invoice} choose={setChosen} cycle={cycle} now={now} />
-            <section className="block" aria-label="Compras">
-              <InstallmentRows items={invoice.items} cycle={cycle} now={now} open={(item) => setEditing(item.plan)} />
-              <a className="btn quiet" href="#extrato" onClick={() => go(invoice.id)}>Ver todos os gastos {cycle.by_card ? 'do ciclo' : 'do mês'}</a>
-            </section>
-          </>
+            <InstallmentRows items={invoice.items} cycle={cycle} now={now} open={(item) => setEditing(item.plan)} />
+            <a className="btn quiet" href="#extrato" onClick={() => go(invoice.id)}>Ver todos os gastos {cycle.by_card ? 'do ciclo' : 'do mês'}</a>
+          </section>
         )}
       </div>
       {cycle && editing && <PlanDialog plan={editing} cycle={cycle} now={now} close={() => setEditing(null)} notify={notify} />}

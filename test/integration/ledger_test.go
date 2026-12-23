@@ -130,14 +130,32 @@ func TestCategories(t *testing.T) {
 	if got := names(); len(got) != 10 {
 		t.Errorf("a new user starts with %v", got)
 	}
+	for _, category := range call[[]store.Category](c, http.StatusOK, "GET", "/api/categories", nil) {
+		if category.Icon == "tag" {
+			t.Errorf("%s starts without an icon of its own", category.Name)
+		}
+	}
 	water := call[store.Category](c, http.StatusCreated, "POST", "/api/categories", fields{"name": "Água"})
+	if water.Icon != "tag" {
+		t.Errorf("a new category has the icon %q", water.Icon)
+	}
 	if got := names(); got[0] != "Água" || got[1] != "Assinaturas" {
 		t.Errorf("not in alphabetical order: %v", got)
 	}
 	c.want(http.StatusConflict, "POST", "/api/categories", jsonBody(t, fields{"name": "SAÚDE"}))
 	c.want(http.StatusConflict, "POST", "/api/categories", jsonBody(t, fields{"name": "Sau\u0301de"})) // decomposed accent
 	c.want(http.StatusConflict, "PUT", "/api/categories/"+water.ID.String(), jsonBody(t, fields{"name": "saúde"}))
-	c.want(http.StatusOK, "PUT", "/api/categories/"+water.ID.String(), jsonBody(t, fields{"name": "água"}))
+	chosen := call[store.Category](c, http.StatusOK, "PUT", "/api/categories/"+water.ID.String(), fields{"name": "Água", "icon": "bolt"})
+	renamed := call[store.Category](c, http.StatusOK, "PUT", "/api/categories/"+water.ID.String(), fields{"name": "água"}) // an old version of the app
+	if chosen.Icon != "bolt" || renamed.Icon != "bolt" || renamed.Name != "água" {
+		t.Errorf("changed to %+v and then %+v", chosen, renamed)
+	}
+	c.want(http.StatusUnprocessableEntity, "PUT", "/api/categories/"+water.ID.String(), jsonBody(t, fields{"name": "água", "icon": "💧"}))
+	spec, err := loadContract()
+	must(t, err)
+	for _, icon := range spec.doc.Components.Schemas["CategoryIcon"].Value.Enum {
+		c.want(http.StatusOK, "PUT", "/api/categories/"+water.ID.String(), jsonBody(t, fields{"name": "água", "icon": icon}))
+	}
 
 	bill := with(purchase(c.account("checking", "Conta").ID, "2026-12-01", -9000, "Conta de água"), "category_id", water.ID)
 	if got := call[store.Transaction](c, http.StatusCreated, "POST", "/api/transactions", bill); got.CategoryID == nil || *got.CategoryID != water.ID {

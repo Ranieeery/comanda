@@ -12,7 +12,7 @@ export function LockSetting({ user, notify }: { user: User; notify: (message: To
   useEffect(() => void canLock().then(setAble), [])
   const on = user.lock !== null
   return (
-    <section className="block">
+    <section className="card">
       <div className="head"><h2>Bloqueio do app</h2></div>
       <p className="soft">
         Pede sua digital, seu rosto ou o código do aparelho ao abrir o app e depois de 5 minutos sem uso. Ainda dá para lançar uma compra sem desbloquear.

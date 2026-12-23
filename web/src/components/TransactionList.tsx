@@ -3,7 +3,8 @@ import { Fragment } from 'react'
 import type { Transaction } from '../api/client'
 import { useAccounts, useCategories, usePeople } from '../api/queries'
 import { dayTitle } from '../lib/dates'
-import { money } from '../lib/money'
+import { listed } from '../lib/money'
+import { Tile } from './icons'
 import { ShareTags } from './ShareTags'
 
 type Props = { transactions: Transaction[]; now: string; edit: (transaction: Transaction) => void }
@@ -11,7 +12,7 @@ type Props = { transactions: Transaction[]; now: string; edit: (transaction: Tra
 /** Grouped by day, in the order given by the service: newest first. */
 export function TransactionList({ transactions, now, edit }: Props) {
   const accounts = new Map(useAccounts().data?.map((a) => [a.id, a.name]))
-  const categories = new Map(useCategories().data?.map((c) => [c.id, c.name]))
+  const categories = new Map(useCategories().data?.map((c) => [c.id, c]))
   const people = usePeople(now).data ?? []
   return (
     <ul className="rows">
@@ -20,17 +21,17 @@ export function TransactionList({ transactions, now, edit }: Props) {
           {t.date !== transactions[i - 1]?.date && <li className="day">{dayTitle(t.date, now)}</li>}
           <li>
             <button className="row" onClick={() => edit(t)}>
+              <Tile icon={t.kind === 'transfer' ? 'swap' : t.kind === 'repayment' ? 'tab' : undefined} category={categories.get(t.category_id ?? '')?.icon} />
               <span>
                 <b>{t.description}</b>
                 <small>
-                  {t.kind === 'transfer' ? 'Entre contas' : t.kind === 'repayment' ? 'Pagamento de comanda' : (categories.get(t.category_id ?? '') ?? 'Sem categoria')}
+                  {t.kind === 'transfer' ? 'Entre contas' : t.kind === 'repayment' ? 'Pagamento de comanda' : (categories.get(t.category_id ?? '')?.name ?? 'Sem categoria')}
                   {t.installment && `, parcela ${t.installment.number} de ${t.installment.count}`}
                 </small>
                 <ShareTags people={people} cents={Math.abs(t.amount_cents)} shares={t.shares} payer={t.person_id} />
               </span>
               <span className={t.amount_cents > 0 && t.kind !== 'transfer' ? 'in' : undefined}>
-                {t.amount_cents > 0 && '+'}
-                {money(Math.abs(t.amount_cents))}
+                {listed(t.amount_cents)}
                 <small>{t.expected ? 'Prevista' : accounts.get(t.account_id)}</small>
               </span>
             </button>

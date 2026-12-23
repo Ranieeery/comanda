@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { usePeople } from '../api/queries'
+import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
 import { PeopleTiles } from '../components/PeopleTiles'
 import { PersonDialog } from '../components/PersonDialog'
@@ -17,24 +18,26 @@ export function People({ now, notify }: { now: string; notify: (message: ToastMe
     <>
       <header className="top">
         <h1>Comandas</h1>
+        <Eye />
       </header>
       <div className="page">
         {people.isError && !people.data && <Failed retry={people.refetch} />}
         {people.isPending && <p className="empty soft" role="status">Carregando</p>}
         {people.data && (
           <>
-            <p className="lead">
-              {!people.data.length ? (
-                'Alguém comprou no seu cartão ou dividiu um gasto com você? Abra uma comanda e acompanhe o que a pessoa deve, parcela por parcela.'
-              ) : total ? (
-                <>Você tem <b>{money(total)}</b> a receber até este ciclo.</>
+            <section className="card">
+              {people.data.length ? (
+                <>
+                  <p className="soft">Para receber até este ciclo</p>
+                  <p className="num">{money(total)}</p>
+                </>
               ) : (
-                'Ninguém deve nada até este ciclo.'
+                <p>Alguém comprou no seu cartão ou dividiu um gasto com você? Abra uma comanda e acompanhe o que a pessoa deve, parcela por parcela.</p>
               )}
-            </p>
-            <PeopleTiles people={open} now={now} add={() => setAdding(true)} />
+              <PeopleTiles people={open} now={now} add={() => setAdding(true)} />
+            </section>
             {closed.length > 0 && (
-              <details className="block">
+              <details className="card">
                 <summary>{closed.length === 1 ? '1 comanda fechada' : `${closed.length} comandas fechadas`}</summary>
                 <ul className="rows">
                   {closed.map((p) => (

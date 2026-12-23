@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { useAccounts, useCategories, useLastYear, useMe, usePeople, useTransactions } from '../api/queries'
+import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
 import { PendingList } from '../components/PendingList'
 import { TransactionList } from '../components/TransactionList'
@@ -44,7 +45,10 @@ export function Statement({ seen, picker, now, edit, category }: Props) {
     <>
       <header className="top">
         <h1>Extrato</h1>
-        <a className="link" href="#importar">Importar</a>
+        <div className="tools">
+          <a className="link" href="#importar">Importar</a>
+          <Eye />
+        </div>
       </header>
       <div className="page">
         <label className="field search">
@@ -66,7 +70,7 @@ export function Statement({ seen, picker, now, edit, category }: Props) {
           {filtered && list && !searching && <a className="link" href="#extrato">Ver tudo</a>}
         </div>
         {list?.length ? (
-          <TransactionList transactions={list} now={now} edit={edit} />
+          <section className="card" aria-label="Lançamentos"><TransactionList transactions={list} now={now} edit={edit} /></section>
         ) : list && accounts.data ? (
           !filtered && <Nothing hasAccount={accounts.data.length > 0} add={() => edit('new')} />
         ) : failed.length ? (

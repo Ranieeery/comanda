@@ -7,7 +7,7 @@ import { clearOutbox, deliver, type Delivery, redeliver, useMissing } from '../o
 import { askKey, createKey, lockApp, openApp } from '../offline/lock'
 import { canNotify, subscribe, subscription, unsubscribe } from '../offline/push'
 import { forgetData } from '../offline/saved'
-import { type Account, api, ApiError, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewTransaction, send, type User } from './client'
+import { type Account, api, ApiError, type Category, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewTransaction, send, type User } from './client'
 
 /** Goes back to the sign-in screen, without the data of who was there. */
 export function forgetUser() {
@@ -177,9 +177,9 @@ export const useSetCard = () =>
     send(api.PUT('/api/accounts/{id}/card', { params: { path: { id } }, body })))
 export const useDeleteAccount = () => useChange((id: string) => send(api.DELETE('/api/accounts/{id}', { params: { path: { id } } })))
 
-export const useCreateCategory = () => useChange((name: string) => send(api.POST('/api/categories', { body: { name } })))
-export const useRenameCategory = () =>
-  useChange(({ id, name }: { id: string; name: string }) => send(api.PUT('/api/categories/{id}', { params: { path: { id } }, body: { name } })))
+export const useCreateCategory = () => useChange((body: Pick<Category, 'name' | 'icon'>) => send(api.POST('/api/categories', { body })))
+export const useUpdateCategory = () =>
+  useChange(({ id, ...body }: Category) => send(api.PUT('/api/categories/{id}', { params: { path: { id } }, body })))
 export const useDeleteCategory = () =>
   useChange((id: string) => send(api.DELETE('/api/categories/{id}', { params: { path: { id } } })))
 

@@ -10,7 +10,7 @@ import type { ToastMessage } from '../components/Toast'
 import type { Preset } from '../components/TransactionDialog'
 import { inCycle } from '../lib/cycle'
 import { shortDay } from '../lib/dates'
-import { amount, money } from '../lib/money'
+import { money, shown } from '../lib/money'
 
 type Props = { id: string; now: string; add: (preset: Preset) => void; notify: (message: ToastMessage) => void }
 
@@ -37,7 +37,7 @@ export function TabScreen({ id, now, add, notify }: Props) {
               <h2>{person.closed ? 'Comanda fechada' : owed < 0 ? 'Crédito' : 'A receber'}</h2>
               <p className="big">
                 <small>R$</small>
-                {amount(owed)}
+                {shown(owed)}
               </p>
               <p className={person.late_cents > 0 ? 'late' : undefined}>{tab.data.items.length ? tabNote(person, now) : 'Nada na comanda ainda'}</p>
               {tab.data.items.length > 0 && (
@@ -55,12 +55,12 @@ export function TabScreen({ id, now, add, notify }: Props) {
                 </ul>
               )}
             </section>
-            <div className="two buttons">
+            <div className="two">
               <button className="btn" onClick={() => add({ kind: 'repayment', person: id, cents: Math.max(owed, 0) })}>Registrar pagamento</button>
               <button className="btn quiet" onClick={() => add({ kind: 'expense', person: id, cents: 0 })}>Pôr na comanda</button>
             </div>
             {person.next.length > 0 && cycle && (
-              <section className="block">
+              <section className="card">
                 <div className="head"><h2>Próximos ciclos</h2></div>
                 <ul className="rows compact">
                   {person.next.map((n) => (

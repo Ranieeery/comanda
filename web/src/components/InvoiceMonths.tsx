@@ -2,7 +2,7 @@ import type { Cycle } from '../api/client'
 import { cycleMonth } from '../lib/cycle'
 import { monthName, shortMonth } from '../lib/dates'
 import type { Invoice } from '../lib/invoices'
-import { amount, money } from '../lib/money'
+import { money, shown, sign } from '../lib/money'
 
 type Props = { invoices: Invoice[]; chosen: Invoice; choose: (id: string) => void; cycle: Cycle; now: string }
 
@@ -14,10 +14,10 @@ export function InvoiceMonths({ invoices, chosen, choose, cycle, now }: Props) {
   const change = before ? chosen.total - before.total : 0
   return (
     <>
-      <div className="invoice" aria-live="polite">
+      <div className="months" aria-live="polite">
         <h2>{name(chosen)}</h2>
-        <p className="big-line">
-          <small>{chosen.total < 0 && '−'}R$</small> {amount(chosen.total)}
+        <p className="num">
+          <small>{sign(chosen.total)}R$</small> {shown(chosen.total)}
         </p>
         <p className="soft">
           {!before

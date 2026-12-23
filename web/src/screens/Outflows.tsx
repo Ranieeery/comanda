@@ -36,7 +36,7 @@ export function Outflows({ now }: { now: string }) {
               Até o fim do próximo ciclo, devem sair <b>{money(outflows.reduce((sum, o) => sum + o.amount_cents, 0))}</b> das suas contas. O que você paga
               com o cartão sai junto com a fatura.
             </p>
-            <ul className="rows">
+            <ul className="card rows">
               {outflows.map((o, i) => (
                 <Fragment key={i}>
                   {o.date !== outflows[i - 1]?.date && <li className="day">{dayTitle(o.date, now)}</li>}

@@ -162,7 +162,7 @@ describe('the cycle with what is waiting', () => {
     from: '2026-11-24', to: '2026-12-24', closes: '2026-12-25', left_cents: 100_000, plan: { income_cents: 1, save_cents: 0 },
     totals: { fixed_cents: 5000, installments_cents: 0, occasional_cents: 0, received_cents: 0 },
     fixed: [{ id: 'gym', amount_cents: 5000, paid_cents: null }],
-    cards: [{ account_id: 'card', closes: '2026-12-25', invoice_cents: 0, limit_cents: 500_000, free_cents: 500_000 }],
+    cards: [{ account_id: 'card', closes: '2026-12-25', invoice_cents: 0, limit_cents: 500_000, free_cents: 500_000, closed_cents: 0, future_cents: 0 }],
   } as unknown as Cycle
   const body = entry('1').body
   const plan = { kind: 'plan' as const, removes: [], body: { id: '2', account_id: 'card', date: '2026-12-22', total_cents: -10_000, count: 3, current: 1, description: 'Fone', shares: [{ person_id: 'p', amount_cents: 5000 }] } }
@@ -171,7 +171,7 @@ describe('the cycle with what is waiting', () => {
     const got = withPending(cycle, [entry('1', { body: { ...body, shares: [{ person_id: 'p', amount_cents: 400 }] } as Pending['body'] } as Partial<Pending>), plan])
     expect(got.left_cents).toBe(100_000 - 600 - 1667)
     expect(got.totals).toMatchObject({ occasional_cents: 600, installments_cents: 1667 })
-    expect(got.cards[0]).toMatchObject({ invoice_cents: 1000 + 3334, free_cents: 500_000 - 11_000 })
+    expect(got.cards[0]).toMatchObject({ invoice_cents: 1000 + 3334, future_cents: 6666, free_cents: 500_000 - 11_000 })
   })
   it('puts the real amount in the place of the planned one', () => {
     const got = withPending(cycle, [entry('1', { body: { ...body, amount_cents: -4500, fixed_id: 'gym' } as Pending['body'] } as Partial<Pending>)])
@@ -181,7 +181,7 @@ describe('the cycle with what is waiting', () => {
   it('gives back a refund, and leaves out the next cycle and what is not spending', () => {
     const on = (change: object) => withPending(cycle, [entry('1', { body: { ...body, ...change } as Pending['body'] } as Partial<Pending>)])
     expect(on({ kind: 'refund', amount_cents: 700 })).toMatchObject({ left_cents: 100_700, cards: [{ invoice_cents: -700, free_cents: 500_700 }] })
-    expect(on({ date: '2026-12-25' })).toMatchObject({ left_cents: 100_000, cards: [{ invoice_cents: 0, free_cents: 499_000 }] })
+    expect(on({ date: '2026-12-25' })).toMatchObject({ left_cents: 100_000, cards: [{ invoice_cents: 0, future_cents: 1000, free_cents: 499_000 }] })
     expect(on({ kind: 'transfer' })).toEqual(cycle)
   })
 })

@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react'
 
-import { type Account, ApiError } from '../api/client'
+import { type Account, ApiError, type Category } from '../api/client'
 import {
-  useCreateAccount, useCreateCategory, useDeleteAccount, useDeleteCategory, useRenameAccount, useRenameCategory, useSetCard,
+  useCreateAccount, useCreateCategory, useDeleteAccount, useDeleteCategory, useRenameAccount, useSetCard, useUpdateCategory,
 } from '../api/queries'
 import { Dialog, Problem } from './Dialog'
+import { categoryIcons, Tile } from './icons'
 import { MoneyField } from './MoneyField'
 import type { ToastMessage } from './Toast'
 
 type Props = {
   kind: 'account' | 'category'
-  item?: { id: string; name: string } & Partial<Account>
+  item?: { id: string; name: string } & Partial<Account & Category>
   preset?: { kind: Account['kind']; name: string } // of a new account
   close: () => void
   saved?: () => void
@@ -24,18 +25,19 @@ const words = {
   category: { add: 'Adicionar categoria', edit: 'Editar categoria', erase: 'Excluir categoria', erased: 'Categoria excluída', warning: 'Os lançamentos dela ficam, sem categoria.' },
 }
 
-/** Adds, renames or deletes an account or a category. */
+/** Adds, changes or deletes an account or a category. */
 export function NameDialog({ kind, item, preset, close, saved, notify }: Props) {
   const [name, setName] = useState(item?.name ?? preset?.name ?? '')
   const [accountKind, setAccountKind] = useState<Account['kind']>(preset?.kind ?? 'credit_card')
   const [dueDay, setDueDay] = useState(item?.due_day ?? 0)
   const [limit, setLimit] = useState(item?.limit_cents ?? 0)
+  const [icon, setIcon] = useState(item?.icon ?? 'tag')
   const [missing, setMissing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const createAccount = useCreateAccount()
   const createCategory = useCreateCategory()
   const renameAccount = useRenameAccount()
-  const renameCategory = useRenameCategory()
+  const updateCategory = useUpdateCategory()
   const setCard = useSetCard()
   const created = useRef<string>(undefined) // when only the rest failed
   const deleteAccount = useDeleteAccount()
@@ -44,7 +46,7 @@ export function NameDialog({ kind, item, preset, close, saved, notify }: Props) 
   const text = words[kind]
   const isCard = kind === 'account' && !preset && (item?.kind ?? accountKind) === 'credit_card'
   const remove = kind === 'account' ? deleteAccount : deleteCategory
-  const all = [createAccount, createCategory, renameAccount, renameCategory, setCard, remove]
+  const all = [createAccount, createCategory, renameAccount, updateCategory, setCard, remove]
   const busy = all.some((m) => m.isPending)
 
   function explain() {
@@ -64,9 +66,9 @@ export function NameDialog({ kind, item, preset, close, saved, notify }: Props) 
     all.forEach((m) => m.reset())
     try {
       const id = item?.id ?? created.current
-      if (id) await (kind === 'account' ? renameAccount : renameCategory).mutateAsync({ id, name })
+      if (id) await (kind === 'account' ? renameAccount.mutateAsync({ id, name }) : updateCategory.mutateAsync({ id, name, icon }))
       else if (kind === 'account') created.current = (await createAccount.mutateAsync({ kind: accountKind, name })).id
-      else await createCategory.mutateAsync(name)
+      else await createCategory.mutateAsync({ name, icon })
       if (isCard && (dueDay !== (item?.due_day ?? 0) || limit !== (item?.limit_cents ?? 0))) {
         await setCard.mutateAsync({ id: (item?.id ?? created.current)!, due_day: dueDay || null, limit_cents: limit || null })
       }
@@ -108,6 +110,17 @@ export function NameDialog({ kind, item, preset, close, saved, notify }: Props) 
         <span>Nome</span>
         <input data-focus="" maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+      {kind === 'category' && (
+        <fieldset className="chips icons">
+          <legend>Ícone e cor</legend>
+          {(Object.keys(categoryIcons) as Category['icon'][]).map((value) => (
+            <label key={value}>
+              <input type="radio" name="icon" aria-label={categoryIcons[value].label} checked={icon === value} onChange={() => setIcon(value)} />
+              <Tile category={value} />
+            </label>
+          ))}
+        </fieldset>
+      )}
       {isCard && (
         <>
           <div className="two">
@@ -126,7 +139,7 @@ export function NameDialog({ kind, item, preset, close, saved, notify }: Props) 
         </>
       )}
       {problem && <Problem text={problem} />}
-      <button className="btn" disabled={busy}>{item ? (isCard ? 'Salvar alterações' : 'Salvar nome') : text.add}</button>
+      <button className="btn" disabled={busy}>{item ? (isCard || kind === 'category' ? 'Salvar alterações' : 'Salvar nome') : text.add}</button>
       {item && (
         <>
           {confirming && <p className="soft">{text.warning}</p>}

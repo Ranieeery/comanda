@@ -1,13 +1,15 @@
-import { Fragment, type ReactNode, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
-import type { Account, Card, Cycle, Transaction } from '../api/client'
+import type { Account, Cycle, Transaction } from '../api/client'
 import { useAccounts, useCategories, type useCycle, useMe, usePeople, usePlans, useTransactions } from '../api/queries'
 import { BudgetDialog } from '../components/BudgetDialog'
-import { CheckDialog } from '../components/CheckDialog'
+import { CardLimit } from '../components/CardLimit'
+import { CategoryList } from '../components/CategoryList'
+import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
-import { NameDialog } from '../components/NameDialog'
-import { Icon } from '../components/icons'
+import { Icon, Tile } from '../components/icons'
 import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
+import { PaceCard } from '../components/PaceCard'
 import { PendingList } from '../components/PendingList'
 import { PeopleTiles } from '../components/PeopleTiles'
 import { Slip } from '../components/Slip'
@@ -32,83 +34,42 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const transactions = useTransactions(cycle?.id)
   const categories = useCategories()
   const accounts = useAccounts()
-  const plans = usePlans(cycle)
   const pending = usePending(useMe().data?.id)
-  const people = usePeople(now).data?.filter((p) => !p.closed) ?? []
-  const [chosen, setChosen] = useState({ cycle: '', month: '' }) // another cycle starts again from its own invoice
-  const month = chosen.cycle === cycle?.id ? chosen.month : ''
-  const invoices = cycle && plans.data?.length ? invoicesOf(plans.data, cycle).slice(0, 6) : []
-  const invoice = invoices.find((i) => i.id === month) ?? invoices[0]
-  const [editing, setEditing] = useState<'plan' | Account | null>(null)
+  const [planning, setPlanning] = useState(false)
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
   const latest = transactions.data?.filter((t) => !cycle?.current || t.date <= now).slice(0, 6) ?? []
-  const slices = byCategory(transactions.data ?? [], categories.data ?? [])
-  const total = slices.reduce((sum, s) => sum + s.cents, 0)
-
+  const cards = accounts.data?.filter((a) => a.kind === 'credit_card') ?? []
   return (
     <>
       <header className="top">
         <h1 className="sr">Início</h1>
         {picker}
-        <a className="icon narrow" href="#ajustes" aria-label="Ajustes">
-          <Icon name="settings" />
-        </a>
+        <div className="tools">
+          <Eye />
+          <a className="icon narrow" href="#ajustes" aria-label="Ajustes">
+            <Icon name="settings" />
+          </a>
+        </div>
       </header>
       {failed.length > 0 && <Failed retry={() => failed.forEach((q) => void q.refetch())} />}
       {!failed.length && !(cycle && transactions.data && categories.data && accounts.data) && <p className="empty soft" role="status">Carregando</p>}
       {cycle && transactions.data && categories.data && accounts.data && (
         <div className="home">
-          <div>
+          <div className="column">
             <Slip cycle={cycle} now={now} />
             {cycle.current && !cycle.plan && accounts.data.length > 0 && (
-              <button className="btn" onClick={() => setEditing('plan')}>Calcular quanto posso gastar</button>
+              <button className="btn" onClick={() => setPlanning(true)}>Calcular quanto posso gastar</button>
             )}
-            <Paid cycle={cycle} accounts={accounts.data} transactions={transactions.data} now={now} edit={setEditing} />
-            {cycle.current && accounts.data.length > 0 && <More cycle={cycle} now={now} />}
-          </div>
-          <div className="more">
             {cycle.current && <PendingList entries={pending} now={now} edit={edit} />}
-            {cycle.current && people.length > 0 && (
-              <section className="block">
-                <div className="head">
-                  <h2>Comandas</h2>
-                  <a className="link" href="#comandas">Ver todas</a>
-                </div>
-                <PeopleTiles people={people} now={now} />
-              </section>
-            )}
-            {invoice && (
-              <section className="block">
-                <div className="head">
-                  <h2>Parcelas por {cycle.by_card ? 'fatura' : 'mês'}</h2>
-                  <a className="link" href={cycle.to < now ? '#parcelas' : `#parcelas/${invoice.id}`}>Ver todas</a>
-                </div>
-                <InvoiceMonths invoices={invoices} chosen={invoice} choose={(month) => setChosen({ cycle: cycle.id, month })} cycle={cycle} now={now} />
-                <InstallmentRows items={invoice.items.slice(0, 3)} cycle={cycle} now={now} open={() => (location.hash = `parcelas/${invoice.id}`)} />
-              </section>
-            )}
-            {slices.length > 0 && (
-              <section className="block">
-                <div className="head">
-                  <h2>Por categoria</h2>
-                </div>
-                <ul className="items plain">
-                  {slices.map((s) => {
-                    const row = (
-                      <>
-                        <span>{s.name}</span>
-                        <span className="bar">
-                          <i style={{ width: `${(s.cents / total) * 100}%` }} />
-                        </span>
-                        <b>{money(s.cents)}</b>
-                      </>
-                    )
-                    return <li key={s.name}>{s.id ? <a href={`#extrato/${s.id}`}>{row}</a> : row}</li>
-                  })}
-                </ul>
-              </section>
-            )}
-            <section className="block">
+            <PaceCard key={cycle.id} cycle={cycle} transactions={transactions.data} now={now} />
+            {cards.map((account) => (
+              <CardLimit key={account.id} cycle={cycle} account={account} transactions={transactions.data} several={cards.length > 1} now={now} link notify={notify} />
+            ))}
+            <More cycle={cycle} accounts={accounts.data} transactions={transactions.data} now={now} />
+          </div>
+          <div className="column">
+            <Subjects key={cycle.id} cycle={cycle} transactions={transactions.data} now={now} edit={edit} />
+            <section className="card">
               <div className="head">
                 <h2>{cycle.current ? 'Últimos lançamentos' : 'Lançamentos'}</h2>
                 {latest.length > 0 && <a className="link" href="#extrato">Ver extrato</a>}
@@ -118,114 +79,109 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
           </div>
         </div>
       )}
-      {cycle && editing === 'plan' && <BudgetDialog cycle={cycle} close={() => setEditing(null)} />}
-      {editing && editing !== 'plan' && <NameDialog kind="account" item={editing} close={() => setEditing(null)} notify={notify} />}
+      {cycle && planning && <BudgetDialog cycle={cycle} close={() => setPlanning(false)} />}
     </>
   )
 }
 
-type PaidProps = { cycle: Cycle; accounts: Account[]; transactions: Transaction[]; now: string; edit: (account: Account) => void }
+const subjects = { categories: 'Categorias', plans: 'Parcelas', people: 'Comandas' }
+type Subject = keyof typeof subjects
 
-/** How much of the cycle is in the invoice, how much left the accounts, and the free limit. */
-function Paid({ cycle, accounts, transactions, now, edit }: PaidProps) {
-  const cards = accounts.filter((a) => a.kind === 'credit_card')
-  const [checking, setChecking] = useState<Account | null>(null)
-  const invoice = (account: Account) => cycle.cards.find((c) => c.account_id === account.id)?.invoice_cents ?? spentIn(transactions, [account]).cents
-  const direct = spentIn(transactions, accounts.filter((a) => a.kind !== 'credit_card'))
-  const name = cycle.current ? 'Fatura até agora' : cycle.to < now ? 'Fatura' : 'Fatura prevista'
+/** Three ways of looking at the cycle, in one card. Those without anything to show stay out. */
+function Subjects({ cycle, transactions, now, edit }: { cycle: Cycle; transactions: Transaction[]; now: string; edit: (transaction: Transaction) => void }) {
+  const categories = useCategories().data ?? []
+  const plans = usePlans(cycle).data
+  const people = usePeople(now).data?.filter((p) => !p.closed) ?? []
+  const [chosen, setChosen] = useState<Subject>('categories')
+  const [month, setMonth] = useState('')
+  const slices = byCategory(transactions, categories)
+  const invoices = plans?.length ? invoicesOf(plans, cycle).slice(0, 6) : []
+  const invoice = invoices.find((i) => i.id === month) ?? invoices[0]
+  const has: Record<Subject, boolean> = { categories: slices.length > 0, plans: !!invoice, people: cycle.current && people.length > 0 }
+  const options = (Object.keys(subjects) as Subject[]).filter((s) => has[s])
+  const seen = has[chosen] ? chosen : options[0]
+  if (!seen) return null
   return (
-    <div className="paid">
-      {cards.map((account) => {
-        const card = cycle.cards.find((c) => c.account_id === account.id)
-        const { shared } = spentIn(transactions, [account])
-        const notes = [
-          card && account.due_day && `fecha em ${dayName(card.closes, now)}`,
-          shared > 0 && `inclui ${money(shared)} de outras pessoas`,
-        ].filter(Boolean)
-        return (
-          <Fragment key={account.id}>
-            <div className="card-row">
-              <p>
-                {name}{cards.length > 1 && `, ${account.name}`}
-                {notes.length > 0 && <small>{notes.join(', ')}</small>}
-              </p>
-              <p>
-                <b>{money(invoice(account))}</b>
-                {(cycle.current || cycle.to < now) && invoice(account) > 0 && (
-                  <button className="link" onClick={() => setChecking(account)}>Conferir<span className="sr"> a fatura{cards.length > 1 && `, ${account.name}`}</span></button>
-                )}
-              </p>
-            </div>
-            {card && <FreeLimit card={card} cycle={cycle} account={account} several={cards.length > 1} edit={edit} />}
-          </Fragment>
-        )
-      })}
-      {direct.cents !== 0 && (
-        <div className="card-row">
-          <p>
-            Pix, débito e boletos
-            <small>{direct.shared > 0 ? `direto da conta, inclui ${money(direct.shared)} de outras pessoas` : 'direto da conta'}</small>
-          </p>
-          <b>{money(direct.cents)}</b>
+    <section className="card">
+      {options.length === 1 ? (
+        <div className="head"><h2>{subjects[seen]}</h2></div>
+      ) : (
+        <div className="switch" role="group" aria-label="O que ver">
+          {options.map((s) => (
+            <button key={s} aria-pressed={s === seen} onClick={() => setChosen(s)}>{subjects[s]}</button>
+          ))}
         </div>
       )}
-      {checking && <CheckDialog cycle={cycle} account={checking} cents={invoice(checking)} now={now} close={() => setChecking(null)} />}
-    </div>
-  )
-}
-
-type FreeLimitProps = { card: Card; cycle: Cycle; account: Account; several: boolean; edit: (account: Account) => void }
-
-/** For a purchase on credit, it may be less than what can still be spent. */
-function FreeLimit({ card, cycle, account, several, edit }: FreeLimitProps) {
-  const free = card.free_cents
-  return (
-    <div className="card-row">
-      <p>
-        Limite livre{several && `, ${account.name}`}
-        {free !== null && <small>de {money(card.limit_cents!)}</small>}
-      </p>
-      {free === null || !account.due_day ? (
-        <button className="link" onClick={() => edit(account)}>{account.due_day ? 'Informar limite' : 'Informar vencimento'}</button>
-      ) : (
-        <p>
-          <b>{money(free)}</b>
-          {cycle.plan && free < cycle.left_cents && <small>no crédito, vale este</small>}
-        </p>
+      {seen === 'categories' && <CategoryList slices={slices} cycle={cycle} transactions={transactions} categories={categories} now={now} edit={edit} />}
+      {seen === 'plans' && invoice && (
+        <>
+          <InvoiceMonths invoices={invoices} chosen={invoice} choose={setMonth} cycle={cycle} now={now} />
+          <InstallmentRows items={invoice.items.slice(0, 3)} cycle={cycle} now={now} open={() => (location.hash = `faturas/${invoice.id}`)} />
+          <a className="btn quiet" href={cycle.to < now ? '#faturas' : `#faturas/${invoice.id}`}>Ver todas as parcelas</a>
+        </>
       )}
-    </div>
+      {seen === 'people' && (
+        <>
+          <PeopleTiles people={people} now={now} />
+          <a className="btn quiet" href="#comandas">Ver as comandas</a>
+        </>
+      )}
+    </section>
   )
 }
 
-function More({ cycle, now }: { cycle: Cycle; now: string }) {
+/** What left the accounts without passing by a card, and where the rest is. */
+function More({ cycle, accounts, transactions, now }: { cycle: Cycle; accounts: Account[]; transactions: Transaction[]; now: string }) {
   const next = cycle.outflows.find((o) => o.date >= now)
+  const direct = spentIn(transactions, accounts.filter((a) => a.kind !== 'credit_card'))
+  const links = cycle.current && accounts.length > 0
+  if (!links && direct.cents === 0) return null
   return (
-    <ul className="rows links">
-      <li>
-        <a className="row" href="#saidas">
-          <span>
-            <b>O que sai da conta</b>
-            {next && <small>{next.name}, {dayName(next.date, now)}</small>}
-          </span>
-          {next && <span>{money(next.amount_cents)}</span>}
-        </a>
-      </li>
-      <li>
-        <a className="row" href="#plano">
-          <span>
-            <b>Plano do ciclo</b>
-            <small>Renda, valor a guardar e gastos fixos</small>
-          </span>
-        </a>
-      </li>
-      {cycle.plan && (
-        <li>
-          <a className="row" href="#ciclos">
-            <b>Ciclos anteriores</b>
-          </a>
-        </li>
-      )}
-    </ul>
+    <section className="card tight" aria-label="Contas e plano">
+      <ul className="rows">
+        {direct.cents !== 0 && (
+          <li className="row">
+            <Tile icon="bank" />
+            <span>
+              <b>Pix, débito e boletos</b>
+              <small>{direct.shared > 0 ? `Direto da conta, inclui ${money(direct.shared)} de outras pessoas` : 'Direto da conta'}</small>
+            </span>
+            <span>{money(direct.cents)}</span>
+          </li>
+        )}
+        {links && (
+          <>
+            <li>
+              <a className="row" href="#saidas">
+                <Tile icon="calendar" />
+                <span>
+                  <b>O que sai da conta</b>
+                  {next && <small>{next.name}, {dayName(next.date, now)}</small>}
+                </span>
+                {next && <span>{money(next.amount_cents)}</span>}
+              </a>
+            </li>
+            <li>
+              <a className="row" href="#plano">
+                <Tile icon="settings" />
+                <span>
+                  <b>Plano do ciclo</b>
+                  <small>Renda, valor a guardar e gastos fixos</small>
+                </span>
+              </a>
+            </li>
+            {cycle.plan && (
+              <li>
+                <a className="row" href="#ciclos">
+                  <Tile icon="history" />
+                  <span><b>Ciclos anteriores</b></span>
+                </a>
+              </li>
+            )}
+          </>
+        )}
+      </ul>
+    </section>
   )
 }
 

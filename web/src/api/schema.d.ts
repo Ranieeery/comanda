@@ -428,7 +428,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["renameCategory"];
+        put: operations["updateCategory"];
         post?: never;
         /** Delete a category. Its transactions stay, without a category. */
         delete: operations["deleteCategory"];
@@ -685,6 +685,17 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            icon: components["schemas"]["CategoryIcon"];
+        };
+        /**
+         * @description The app draws it, with a colour of its own.
+         * @enum {string}
+         */
+        CategoryIcon: "tag" | "home" | "cart" | "food" | "bag" | "car" | "heart" | "ticket" | "repeat" | "school" | "money" | "pet" | "gift" | "plane" | "bolt" | "phone" | "game" | "cup" | "tool" | "dumbbell";
+        CategoryInput: {
+            name: string;
+            /** @description Without it, a new category has a tag, and an existing one keeps what it has. */
+            icon?: components["schemas"]["CategoryIcon"];
         };
         /**
          * Format: int64
@@ -1087,6 +1098,16 @@ export interface components {
              * @description The open invoice.
              */
             invoice_cents: number;
+            /**
+             * Format: int64
+             * @description What is still to be paid of the invoice that closed.
+             */
+            closed_cents: number;
+            /**
+             * Format: int64
+             * @description What is already in the next invoices.
+             */
+            future_cents: number;
             /** Format: date */
             closes: string;
             /** Format: date */
@@ -2008,7 +2029,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Name"];
+                "application/json": components["schemas"]["CategoryInput"];
             };
         };
         responses: {
@@ -2025,7 +2046,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    renameCategory: {
+    updateCategory: {
         parameters: {
             query?: never;
             header?: never;
@@ -2036,11 +2057,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Name"];
+                "application/json": components["schemas"]["CategoryInput"];
             };
         };
         responses: {
-            /** @description Renamed */
+            /** @description Changed */
             200: {
                 headers: {
                     [name: string]: unknown;

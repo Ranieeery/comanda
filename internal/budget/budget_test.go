@@ -159,7 +159,7 @@ func TestCardLimit(t *testing.T) {
 		}
 		card := Card{AccountID: id, LimitCents: &limit}
 		card.Use(all, nubank, day(c.today))
-		if card.previous != c.previous || card.InvoiceCents != 20000 || *card.FreeCents != limit-c.previous-20000-2*18900 || card.Closes != day("2027-01-25") || card.Due != day("2027-02-01") {
+		if card.ClosedCents != c.previous || card.InvoiceCents != 20000 || card.FutureCents != 2*18900 || *card.FreeCents != limit-c.previous-20000-2*18900 || card.Closes != day("2027-01-25") || card.Due != day("2027-02-01") {
 			t.Errorf("%s: %+v, free %d", name, card, *card.FreeCents)
 		}
 	}

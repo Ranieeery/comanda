@@ -32,7 +32,7 @@ test('first use: from an empty app to the first purchase', async ({ page }) => {
   await send(page, 'Lançar')
 
   await expect(slip(page)).toHaveText('R$45,90')
-  await expect(page.locator('.items.plain')).toContainText('Restaurantes')
+  await expect(page.locator('.categories')).toContainText('Restaurantes')
   await expect(page.getByText('Padaria <b>Central</b>')).toBeVisible()
   await expect(page.getByText(/^Hoje, /)).toBeVisible()
 })
@@ -175,14 +175,17 @@ test('accounts and categories', async ({ page }) => {
   await send(page, 'Adicionar categoria')
   await expect(page.getByRole('alert')).toHaveText('Já existe uma categoria com esse nome.')
   await page.getByLabel('Nome').fill('Pets')
+  await page.getByRole('radio', { name: 'Pata' }).check()
   await send(page, 'Adicionar categoria')
-  await expect(page.getByRole('button', { name: 'Pets' })).toBeVisible()
+  await page.getByRole('button', { name: 'Pets' }).click()
+  await expect(page.getByRole('radio', { name: 'Pata' })).toBeChecked()
+  await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Mercado' }).click()
   await send(page, 'Excluir categoria')
   await send(page, 'Excluir mesmo assim')
   await open(page, 'Início')
-  await expect(page.locator('.items.plain')).toContainText('Sem categoria')
+  await expect(page.locator('.categories')).toContainText('Sem categoria')
 })
 
 test('instalments written by hand', async ({ page }) => {
@@ -212,7 +215,7 @@ test('instalments written by hand', async ({ page }) => {
   await comeBack(page)
   await expect(waiting(page)).toHaveCount(0)
 
-  await open(page, 'Parcelas')
+  await open(page, 'Faturas')
   await expect(page.locator('.row')).toHaveCount(1)
   await page.getByRole('button', { name: /Tênis Parcela 1 de 4/ }).click()
   await dialog(page).getByRole('button', { name: 'Encerrar as 3 parcelas futuras' }).click()
@@ -278,11 +281,11 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   await expect(page.locator('.month')).toContainText('25 dez a 24 jan')
   await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 11 de 12.*Prevista/ })).toBeVisible()
 
-  await open(page, 'Parcelas')
+  await open(page, 'Faturas')
   await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, até março de 2027/ })).toBeVisible()
 
   // Choosing another invoice only changes the total and the list.
-  const invoice = page.locator('.invoice')
+  const invoice = page.locator('.months')
   await expect(invoice).toContainText('Fatura de janeiro de 2027')
   await page.getByRole('button', { name: /^Fatura de março de 2027/ }).click()
   await expect(invoice).toContainText('Fatura de março de 2027')
@@ -291,11 +294,12 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   await expect(page.getByText('Nenhuma parcela nesta fatura.')).toBeVisible()
   await expect(invoice).toContainText('a menos que no mês anterior')
   await open(page, 'Início')
+  await page.getByRole('button', { name: 'Parcelas', exact: true }).click()
   await page.getByRole('button', { name: /^Fatura de março de 2027/ }).click()
   await expect(invoice).toContainText('Fatura de março de 2027')
   await expect(page.locator('.month')).toContainText('25 dez a 24 jan') // the rest of the screen stays
-  await page.getByRole('link', { name: 'Ver todas' }).last().click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Parcelas' })).toBeVisible()
+  await page.getByRole('link', { name: 'Ver todas as parcelas' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Faturas' })).toBeVisible()
   await expect(invoice).toContainText('Fatura de março de 2027')
   await page.getByRole('link', { name: 'Ver todos os gastos do ciclo' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Extrato' })).toBeVisible()
@@ -331,10 +335,9 @@ test('imports an account that does not exist yet, and undoes it', async ({ page 
   await expect(page.getByRole('button', { name: /Eletro Exemplo/ })).toBeVisible()
 })
 
-const slipCents = async (page: Page) => {
-  const text = await slip(page).innerText()
-  return Number(text.replace(/\D/g, '')) * (text.includes('−') ? -1 : 1)
-}
+const cardOf = (page: Page) => page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Cartão', exact: true }) })
+const centsOf = (text: string) => Number(text.replace(/\D/g, '')) * (text.includes('−') ? -1 : 1)
+const slipCents = async (page: Page) => centsOf(await slip(page).innerText())
 
 test('how much can still be spent', async ({ page }) => {
   await page.clock.setFixedTime('2026-12-22T15:00:00Z')
@@ -357,8 +360,15 @@ test('how much can still be spent', async ({ page }) => {
   await page.getByRole('button', { name: 'Informar limite' }).click()
   await page.getByLabel('Limite').pressSequentially('300000')
   await send(page, 'Salvar alterações')
-  await expect(page.locator('.card-row').filter({ hasText: 'Limite livre' })).toContainText('no crédito, vale este')
-  await expect(page.locator('.card-row').filter({ hasText: 'Fatura até agora' })).toContainText('fecha em 25 de dezembro')
+  const free = page.locator('.parts .row').filter({ hasText: 'Limite livre' })
+  await expect(free).toContainText('No crédito, vale este')
+  await expect(cardOf(page)).toContainText('Fatura até agora. Fecha em 25 de dezembro e vence em 1 de janeiro')
+  await free.click() // its number takes the place of the one above
+  await expect(cardOf(page)).toContainText('Limite livre. De R$ 3.000,00.')
+  await expect(cardOf(page).locator('.num')).toHaveText((await free.locator('span').last().textContent())!)
+  // The parts add up to the limit, also when the invoice is a credit, as here.
+  const parts = await page.locator('.parts .row > span:last-child').allTextContents()
+  expect(parts.reduce((sum, text) => sum + centsOf(text), 0)).toBe(300_000)
 
   // A fixed expense counts before it is paid, and then the real amount takes its place.
   await page.getByRole('link', { name: /Plano do ciclo/ }).click()
@@ -401,9 +411,9 @@ test('compares the invoice with the one of the bank', async ({ page }) => {
   const id = crypto.randomUUID()
   await page.request.post('/api/transactions', { data: { id, account_id: card.id, date: '2026-12-20', amount_cents: -500000, description: 'Geladeira' } })
   await page.reload()
-  const row = page.locator('.card-row').filter({ hasText: 'Fatura até agora' })
-  await expect(row.locator('b')).toHaveText(/^R\$\s4\./) // and not the last number that the device had
-  const cents = Number((await row.locator('b').textContent())!.replace(/\D/g, ''))
+  const row = cardOf(page)
+  await expect(row.locator('.num')).toHaveText(/^R\$\s4\./) // and not the last number that the device had
+  const cents = Number((await row.locator('.num').textContent())!.replace(/\D/g, ''))
   await row.getByRole('button', { name: 'Conferir' }).click()
   const bank = page.getByLabel('Total no app do banco')
   await bank.fill(String(cents))
@@ -425,12 +435,55 @@ test('compares the invoice with the one of the bank', async ({ page }) => {
   await page.request.delete(`/api/transactions/${more.id}`)
 })
 
+test('hides the values, and remembers it', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const eye = page.getByRole('button', { name: 'Esconder valores' })
+  await expect(page.locator('.tip')).toContainText('Até hoje, gastei R$')
+  await eye.click()
+  const values = async () => (await page.locator('body').innerText()).match(/\d,\d\d|[+−]R\$/g) // nor the signs
+  expect(await values()).toBeNull()
+  await page.reload()
+  await expect(slip(page)).toHaveText('R$••••')
+  await open(page, 'Extrato')
+  await expect(page.locator('.row').first()).toBeVisible()
+  expect(await values()).toBeNull()
+  await expect(eye).toHaveAttribute('aria-pressed', 'true')
+  await add(page).click()
+  await page.getByLabel('Valor em reais').pressSequentially('1234')
+  await expect(page.getByLabel('Valor em reais')).toHaveValue('12,34') // what is being typed shows
+  await page.keyboard.press('Escape')
+  await eye.click()
+  await open(page, 'Início')
+  await expect(slip(page)).toHaveText(/\d,\d\d$/)
+})
+
+test('compares each category with the cycle before', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const [accounts, categories] = await Promise.all(['accounts', 'categories'].map(async (what) => (await page.request.get(`/api/${what}`)).json()))
+  const [account, health] = [accounts[0].id, categories.find((c: { name: string }) => c.name === 'Saúde').id]
+  const ids: string[] = []
+  for (const [date, cents] of [['2026-10-26', -10000], ['2026-11-22', -90000], ['2026-12-10', -7700]]) {
+    ids.push(crypto.randomUUID())
+    await page.request.post('/api/transactions', { data: { id: ids.at(-1), account_id: account, category_id: health, date, amount_cents: cents, description: 'Consulta' } })
+  }
+  await page.reload()
+  await expect(page.getByText('Comparado com esta altura do ciclo anterior')).toBeVisible()
+  const more = page.getByRole('button', { name: /^Ver as \d+ categorias/ })
+  if (await more.isVisible()) await more.click()
+  await expect(page.getByRole('button', { name: /^Saúde R\$ 77,00 23% a menos/ })).toBeVisible() // the last days of that cycle do not count yet
+  for (const id of ids) await page.request.delete(`/api/transactions/${id}`)
+})
+
 test('finds what was spent', async ({ page }) => {
   await page.clock.setFixedTime('2026-12-22T15:00:00Z')
   await signIn(page)
-  const slice = page.locator('.items.plain').getByRole('link').first()
-  const cents = await slice.locator('b').textContent()
-  await slice.click()
+  const slice = page.locator('.categories > li').first()
+  const cents = await slice.locator('b').nth(1).textContent()
+  await slice.getByRole('button').first().click()
+  await expect(slice.locator('.inside .row')).not.toHaveCount(0)
+  await slice.getByRole('link', { name: 'Ver no extrato' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Extrato' })).toBeVisible()
   await expect(page.locator('.found')).toContainText(`sua parte dos gastos é ${cents}`)
   await page.getByRole('link', { name: 'Ver tudo' }).click()
@@ -487,7 +540,8 @@ test('the closing can be corrected, and the cycle turns', async ({ page }) => {
   await page.reload()
   await page.getByRole('button', { name: /24 nov a 24 dez Sobrou/ }).click()
   await expect(page.locator('.slip')).toContainText('Guardado de verdade')
-  await expect(page.locator('.card-row').filter({ hasText: /^Fatura/ })).toBeVisible()
+  await expect(cardOf(page)).toContainText('Fatura')
+  await expect(page.locator('.tip')).toContainText('No ciclo, gastei')
   expect(await slipCents(page)).toBe(left)
   await page.getByRole('button', { name: 'Próximo ciclo' }).click()
   await expect(page.locator('.slip')).toContainText('por dia até 24 de janeiro de 2027')
@@ -544,7 +598,8 @@ test('tabs of other people', async ({ page }) => {
   await expect(dialog(page)).toBeHidden()
 
   await open(page, 'Comandas')
-  await expect(page.getByText('Você tem R$ 70,00 a receber até este ciclo.')).toBeVisible()
+  await expect(page.getByText('Para receber até este ciclo')).toBeVisible()
+  await expect(page.locator('.num')).toHaveText('R$ 70,00')
   await page.getByRole('link', { name: /^Ana R\$ 60,00/ }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Comanda de Ana')
   await expect(page.getByText('Na fatura de fevereiro de 2027')).toBeVisible()

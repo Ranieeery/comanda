@@ -7,10 +7,12 @@ import { createRoot } from 'react-dom/client'
 
 import { forgetUser, queryClient } from './api/queries'
 import { App } from './App'
+import { restoreHidden } from './lib/hidden'
 import { watchInstall } from './offline/install'
 import { keepData, restoreData } from './offline/saved'
 import { registerServiceWorker } from './offline/update'
 
+restoreHidden()
 restoreData(queryClient)
 keepData(queryClient, forgetUser)
 registerServiceWorker()

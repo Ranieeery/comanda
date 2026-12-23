@@ -30,6 +30,7 @@ function add(cycle: Cycle, entry: Delivery): Cycle {
       : {
           ...card,
           invoice_cents: card.invoice_cents + (date < card.closes ? sign * whole : 0),
+          future_cents: card.future_cents + sign * (each * (count - current) + (date < card.closes ? 0 : whole)),
           free_cents: card.free_cents === null ? null : card.free_cents - sign * (whole + each * (count - current)),
         })
   if (date > cycle.to) return { ...cycle, cards }

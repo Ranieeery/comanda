@@ -456,7 +456,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Name" }
+            schema: { $ref: "#/components/schemas/CategoryInput" }
       responses:
         "201":
           description: Created
@@ -469,15 +469,15 @@ paths:
     parameters:
       - $ref: "#/components/parameters/ID"
     put:
-      operationId: renameCategory
+      operationId: updateCategory
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Name" }
+            schema: { $ref: "#/components/schemas/CategoryInput" }
       responses:
         "200":
-          description: Renamed
+          description: Changed
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Category" }
@@ -895,11 +895,26 @@ components:
 
     Category:
       type: object
-      required: [id, name]
+      required: [id, name, icon]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        icon: { $ref: "#/components/schemas/CategoryIcon" }
+
+    CategoryIcon:
+      type: string
+      description: The app draws it, with a colour of its own.
+      enum: [tag, home, cart, food, bag, car, heart, ticket, repeat, school, money, pet, gift, plane, bolt, phone, game, cup, tool, dumbbell]
+    CategoryInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        icon:
+          $ref: "#/components/schemas/CategoryIcon"
+          description: Without it, a new category has a tag, and an existing one keeps what it has.
 
     AmountCents:
       type: integer
@@ -1245,7 +1260,7 @@ components:
         date: { type: string, format: date, description: "When it should happen in this cycle, or when it did." }
     Card:
       type: object
-      required: [account_id, name, limit_cents, free_cents, invoice_cents, closes, due]
+      required: [account_id, name, limit_cents, free_cents, invoice_cents, closed_cents, future_cents, closes, due]
       additionalProperties: false
       properties:
         account_id: { type: string, format: uuid }
@@ -1253,6 +1268,8 @@ components:
         limit_cents: { type: [integer, "null"], format: int64 }
         free_cents: { type: [integer, "null"], format: int64, description: "null when the limit is not known." }
         invoice_cents: { type: integer, format: int64, description: "The open invoice." }
+        closed_cents: { type: integer, format: int64, description: "What is still to be paid of the invoice that closed." }
+        future_cents: { type: integer, format: int64, description: "What is already in the next invoices." }
         closes: { type: string, format: date }
         due: { type: string, format: date }
     Outflow:

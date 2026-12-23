@@ -38,7 +38,7 @@ export function ShareDialog({ title, cents, shares, hint, repeats, now, close, c
   return (
     <>
       <Dialog title={title} busy={false} close={close} submit={submit}>
-        <p className="big-line">{money(cents)}</p>
+        <p className="num">{money(cents)}</p>
         <ShareFields split={split} change={setSplit} cents={cents} now={now} addPerson={() => setAdding(true)} />
         {repeats && split.mode !== 'mine' && <p className="soft">As próximas parcelas seguem a mesma divisão.</p>}
         {problem && <Problem text={problem} />}

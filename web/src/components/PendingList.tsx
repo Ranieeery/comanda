@@ -1,6 +1,6 @@
 import { usePeople } from '../api/queries'
 import { shortDay } from '../lib/dates'
-import { money } from '../lib/money'
+import { listed } from '../lib/money'
 import type { Pending } from '../offline/outbox'
 import { ShareTags } from './ShareTags'
 
@@ -11,7 +11,7 @@ export function PendingList({ entries, now, edit }: Props) {
   const people = usePeople(now).data ?? []
   if (!entries.length) return null
   return (
-    <section className="waiting">
+    <section className="card waiting">
       <div className="head"><h2>Esperando conexão</h2></div>
       <ul className="rows">
         {entries.map((entry) => {
@@ -31,8 +31,7 @@ export function PendingList({ entries, now, edit }: Props) {
                   <ShareTags people={people} cents={Math.abs(cents)} shares={body.shares ?? []} payer={entry.kind === 'plan' ? null : entry.body.person_id} />
                 </span>
                 <span className={cents > 0 ? 'in' : undefined}>
-                  {cents > 0 && '+'}
-                  {money(Math.abs(cents))}
+                  {listed(cents)}
                   {count > 1 && <small>em {count} vezes</small>}
                 </span>
               </button>

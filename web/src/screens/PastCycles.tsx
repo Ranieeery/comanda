@@ -15,7 +15,7 @@ export function PastCycles({ now, go }: { now: string; go: (cycle: string) => vo
         {past.isPending && <p className="empty soft" role="status">Carregando</p>}
         {past.data?.length === 0 && <p className="empty">Quando este ciclo acabar, o resultado dele fica aqui: quanto sobrou e quanto você guardou de verdade.</p>}
         {past.data && past.data.length > 0 && (
-          <ul className="rows">
+          <ul className="card tight rows">
             {past.data.map((c) => (
               <li key={c.id}>
                 <button className="row" onClick={() => go(c.id)}>

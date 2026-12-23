@@ -12,17 +12,18 @@ import { Nav, type Screen } from './components/Nav'
 import { Toast, type ToastMessage } from './components/Toast'
 import { type Preset, TransactionDialog } from './components/TransactionDialog'
 import { today } from './lib/dates'
+import { useHidden } from './lib/hidden'
 import { useLocked, watchUse } from './offline/lock'
 import { flush, type Pending, prune, useUnsent } from './offline/outbox'
 import { Budget } from './screens/Budget'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
+import { Invoices } from './screens/Invoices'
 import { Locked } from './screens/Locked'
 import { Outflows } from './screens/Outflows'
 import { PastCycles } from './screens/PastCycles'
 import { People } from './screens/People'
 import { returnKey } from './screens/Privacy'
-import { Plans } from './screens/Plans'
 import { Settings } from './screens/Settings'
 import { SignIn } from './screens/SignIn'
 import { Statement } from './screens/Statement'
@@ -31,6 +32,7 @@ import { TabScreen } from './screens/TabScreen'
 export function App() {
   const me = useMe()
   const locked = useLocked()
+  useHidden() // every value on the screen follows it
   if (me.isPending) return <main aria-busy="true" />
   if (me.data === undefined) return <main><Failed retry={me.refetch} /></main>
   if (!me.data) return <SignIn />
@@ -39,7 +41,7 @@ export function App() {
 }
 
 const titles: Record<Screen, string> = {
-  inicio: 'Início', extrato: 'Extrato', parcelas: 'Parcelas', importar: 'Importar', ajustes: 'Ajustes',
+  inicio: 'Início', extrato: 'Extrato', faturas: 'Faturas', importar: 'Importar', ajustes: 'Ajustes',
   plano: 'Plano do ciclo', saidas: 'O que sai da conta', ciclos: 'Ciclos anteriores',
   comandas: 'Comandas', comanda: 'Comanda',
 }
@@ -103,7 +105,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
         )}
         {screen === 'comandas' && <People now={now} notify={setToast} />}
         {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
-        {screen === 'parcelas' && <Plans key={id} now={now} month={id} go={go} notify={setToast} />}
+        {screen === 'faturas' && <Invoices key={id} now={now} month={id} go={go} notify={setToast} />}
         {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
         {screen === 'ajustes' && <Settings user={user} now={now} notify={setToast} />}
       </main>

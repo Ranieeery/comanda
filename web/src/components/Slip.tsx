@@ -1,44 +1,42 @@
+import { useState } from 'react'
+
 import type { Cycle } from '../api/client'
 import { dayName } from '../lib/dates'
-import { amount, money } from '../lib/money'
+import { money, shown, sign } from '../lib/money'
+import { Icon } from './icons'
 
 /** The answer to "how much can I still spend", and what explains it. */
 export function Slip({ cycle, now }: { cycle: Cycle; now: string }) {
   const { plan, totals, left_cents: left } = cycle
+  const [open, setOpen] = useState(false)
   const spent = totals.fixed_cents + totals.installments_cents + totals.occasional_cents
-  const over = !!plan && left < 0
   const items: [string, number][] = [
-    ['Fixos', totals.fixed_cents],
+    ['Gastos fixos', totals.fixed_cents],
     ['Parcelas', totals.installments_cents],
     ['Ocasionais', totals.occasional_cents],
   ]
   if (plan) items.unshift(['Guardar', plan.save_cents])
-  const whole = Math.max(plan ? plan.income_cents : spent, 1)
   const [title, note] = explained(cycle, now)
   return (
     <section className="slip">
       <h2>{title}</h2>
-      <p className={over ? 'big over' : 'big'}>
-        <small>{(plan ? left : spent) < 0 && '−'}R$</small>
-        {amount(plan ? left : spent)}
+      <p className={plan && left < 0 ? 'big over' : 'big'}>
+        <small>{sign(plan ? left : spent)}R$</small>
+        {shown(plan ? left : spent)}
       </p>
       <p>{note}</p>
-      <ul className="items">
-        {plan && (
-          <li>
-            <span>Renda</span>
-            <span />
-            <b>{money(plan.income_cents)}</b>
-          </li>
-        )}
-        {items.map(([name, cents]) => (
-          <li key={name}>
-            <span>{name}</span>
-            <span className="bar">{cents > 0 && <i style={{ width: `${Math.min(100, (cents / whole) * 100)}%` }} />}</span>
-            <b>{money(plan ? -cents : cents)}</b>
-          </li>
-        ))}
-      </ul>
+      <button className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Fechar a conta' : 'Ver a conta'}
+        <Icon name={open ? 'up' : 'down'} size={18} />
+      </button>
+      {open && (
+        <ul className="sum">
+          {plan && <li><span>Renda</span><b>{money(plan.income_cents)}</b></li>}
+          {items.map(([name, cents]) => (
+            <li key={name}><span>{name}</span><b>{money(plan ? -cents : cents)}</b></li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

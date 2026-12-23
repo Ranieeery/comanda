@@ -4,9 +4,6 @@ Como o Comanda deve parecer e se comportar. As regras do que ele calcula estão 
 [PRODUCT.md](PRODUCT.md), e os valores de cores e tamanhos, só em
 [styles.css](../web/src/styles.css).
 
-> Os cartões sobre fundo cinza são a direção escolhida em 23/12/2026. As telas atuais ainda usam
-> linhas sobre fundo liso, e mudam depois que o protótipo for aprovado.
-
 ## Princípios
 
 1. **Um número domina a tela.** No início, é o "posso gastar". A resposta vem antes de qualquer toque.
@@ -21,7 +18,7 @@ arredondados e quase nenhuma decoração. A diferença do Comanda é o papel.
 
 ## O papel
 
-A comanda de papel, com a borda picotada, é a marca do app e o único elemento de cor forte.
+A comanda de papel, com a borda picotada, é a marca do app e o único elemento grande com cor.
 
 - **Amarelo:** só o "posso gastar". Uma vez por tela.
 - **Rosa, azul e verde:** a comanda de cada pessoa.
@@ -42,9 +39,18 @@ A comanda de papel, com a borda picotada, é a marca do app e o único elemento 
 | Tinta suave | Rótulos e detalhes |
 | Verde e vermelho | Melhorou ou piorou, sempre com seta e palavra |
 | Papéis | Só as comandas |
+| Cor da categoria | Só o quadrado do ícone dela |
 
-Gráficos usam a tinta e tons de cinza, não uma cor por item. Quem não distingue cores precisa entender
-a tela do mesmo jeito.
+Gráficos e barras usam a tinta e tons de cinza, não uma cor por item. Quem não distingue cores precisa
+entender a tela do mesmo jeito.
+
+## Ícones das categorias
+
+- Cada categoria tem um ícone, escolhido em Ajustes, e a cor vem junto. É uma escolha só.
+- O ícone é um traço simples dentro de um quadrado claro. Emoji não, porque muda de desenho em cada
+  aparelho e disputa atenção com os números.
+- Todas as cores têm a mesma força, clara no fundo e escura no traço. Só o matiz muda.
+- O nome sempre aparece ao lado. O que não é categoria, como uma transferência, usa o quadrado cinza.
 
 ## Quando usar cada coisa
 
@@ -64,6 +70,7 @@ a tela do mesmo jeito.
 - Barras de uma mesma lista começam no mesmo ponto e têm o mesmo comprimento máximo.
 - O esperado é uma linha tracejada, com nome e valor. O real é uma linha cheia.
 - Todo gráfico tem o resumo em texto ao lado, para quem não o vê.
+- O olho no topo esconde os valores do app inteiro, inclusive o sinal. O que se está digitando aparece.
 - Nenhum valor aparece em aviso do sistema, porque a tela bloqueada o mostra.
 
 ## Textos

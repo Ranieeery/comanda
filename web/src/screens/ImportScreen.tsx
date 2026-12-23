@@ -8,7 +8,7 @@ import type { ToastMessage } from '../components/Toast'
 import { ShareDialog } from '../components/ShareDialog'
 import { ShareTags } from '../components/ShareTags'
 import { dayTitle } from '../lib/dates'
-import { money } from '../lib/money'
+import { listed, money } from '../lib/money'
 
 type Notify = (message: ToastMessage) => void
 
@@ -63,7 +63,7 @@ export function ImportScreen({ now, notify }: { now: string; notify: Notify }) {
             again={() => review.mutate({ file, account: read.account_id! })}
           />
         ) : read && file ? (
-          <section>
+          <section className="card">
             <h2 className="lead">{options.length ? 'Este extrato é de qual conta?' : `Este arquivo é de ${card ? 'um cartão' : 'uma conta'} que ainda não existe aqui.`}</h2>
             <div className="stack">
               {options.map((a) => (
@@ -75,16 +75,18 @@ export function ImportScreen({ now, notify }: { now: string; notify: Notify }) {
           </section>
         ) : (
           <>
-            <p className="lead">
-              No app do Nubank, exporte a fatura do cartão ou o extrato da conta em OFX. Nada é gravado antes de você revisar, e o arquivo não fica
-              guardado.
-            </p>
-            <label className="btn file">
-              {review.isPending ? 'Lendo o arquivo' : 'Escolher arquivo OFX'}
-              <input type="file" disabled={review.isPending} onChange={open} />
-            </label>
-            {tooBig && <Problem text="O arquivo passa de 1 MB. Exporte um período menor." />}
-            {review.error && <Problem text={explainReview(review.error)} />}
+            <section className="card">
+              <p className="lead">
+                No app do Nubank, exporte a fatura do cartão ou o extrato da conta em OFX. Nada é gravado antes de você revisar, e o arquivo não fica
+                guardado.
+              </p>
+              <label className="btn file">
+                {review.isPending ? 'Lendo o arquivo' : 'Escolher arquivo OFX'}
+                <input type="file" disabled={review.isPending} onChange={open} />
+              </label>
+              {tooBig && <Problem text="O arquivo passa de 1 MB. Exporte um período menor." />}
+              {review.error && <Problem text={explainReview(review.error)} />}
+            </section>
             <History now={now} notify={notify} />
           </>
         )}
@@ -209,19 +211,19 @@ function ReviewList({ review, now, notify, done, again }: ReviewProps) {
         {review.known > 0 && ` Outros ${review.known} já tinham sido importados.`}
       </p>
       {doubts.length > 0 && (
-        <section>
+        <section className="card">
           <div className="head"><h2>É a mesma compra?</h2></div>
           <ul className="rows">{doubts.map(row)}</ul>
         </section>
       )}
       {fresh.length > 0 && (
-        <section className={doubts.length ? 'block' : undefined}>
+        <section className="card">
           <div className="head"><h2>Novos</h2></div>
           <ul className="rows">{fresh.map(row)}</ul>
         </section>
       )}
       {sure.length > 0 && (
-        <details className="block">
+        <details className="card">
           <summary>{sure.length === 1 ? '1 já estava lançado' : `${sure.length} já estavam lançados`}, e agora o banco confirma</summary>
           <ul className="rows">{sure.map(row)}</ul>
         </details>
@@ -286,8 +288,7 @@ function Row({ item, now, decision, choice, categories, fixed, people, shares, h
           {!decision.ignore && <ShareTags people={people} cents={Math.abs(item.amount_cents)} shares={shares} />}
         </span>
         <span className={item.amount_cents > 0 && choice !== transferOption ? 'in' : undefined}>
-          {item.amount_cents > 0 && '+'}
-          {money(Math.abs(item.amount_cents))}
+          {listed(item.amount_cents)}
         </span>
       </div>
       {!decision.ignore && item.match && !item.match.expected && (
@@ -367,7 +368,7 @@ function History({ now, notify }: { now: string; notify: Notify }) {
       },
     })
   return (
-    <section className="block">
+    <section className="card">
       <div className="head"><h2>Importações</h2></div>
       {undo.error && <Problem text="Não consegui desfazer. Tente de novo." />}
       <ul className="rows">
