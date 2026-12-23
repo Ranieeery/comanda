@@ -26,6 +26,7 @@ One Go service with PostgreSQL, and a React PWA embedded in the binary. The repo
 The documents are in Portuguese. Read the one that covers the task, and update it in the same commit:
 
 - `docs/PRODUCT.md`: vocabulary and rules. What the app does.
+- `docs/DESIGN.md`: how it looks, the patterns of the screens and the tone of the texts.
 - `docs/ARCHITECTURE.md`: how it works, including security and offline.
 - `docs/DECISIONS.md`: what was chosen, what was discarded and why. Do not reopen one without new evidence.
 - `docs/DEPLOY.md`: production.

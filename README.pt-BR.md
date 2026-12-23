@@ -76,6 +76,7 @@ rode `npm run api` em `web` para atualizar os tipos do front-end.
 ## Documentação
 
 - [Produto](docs/PRODUCT.md): escopo, vocabulário e regras
+- [Design](docs/DESIGN.md): aparência, padrões das telas e tom dos textos
 - [Arquitetura](docs/ARCHITECTURE.md): componentes, importação, offline e segurança
 - [Decisões](docs/DECISIONS.md): o que foi escolhido e por quê
 - [Produção](docs/DEPLOY.md): como publicar uma versão e restaurar um backup

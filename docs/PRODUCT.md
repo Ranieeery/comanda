@@ -154,17 +154,12 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 
 ## Interface
 
-- Pensada primeiro para o celular, com telas próprias para o computador.
-- "Posso gastar" domina a tela inicial.
-- Visual limpo de fintech, com temas claro e escuro, conforme o aparelho.
-- O elemento marcante é a comanda de papel: amarela para o número principal do usuário, e nas
-  outras cores do talão (rosa, azul, verde) para cada pessoa. O resto da tela é neutro.
-- Abaixo do "posso gastar", o app mostra quanto dá por dia até o fechamento.
-- Logo depois do papel, o app separa o que está na fatura, o que saiu direto da conta e o limite
-  livre. Esses valores são inteiros, com a parte de outras pessoas indicada.
-- Títulos usam "Comanda de Ana", sem artigo, porque o app não sabe o gênero da pessoa.
+A aparência e os padrões estão em [DESIGN.md](DESIGN.md). O que é regra do produto:
+
+- "Posso gastar" domina a tela inicial, com quanto dá por dia até o fechamento.
+- Logo depois, o app separa o que está na fatura, o que saiu direto da conta e o limite livre. Esses
+  valores são inteiros, com a parte de outras pessoas indicada.
 - Sem renda informada, a tela inicial mostra os gastos do ciclo e convida a informar a renda.
-- Interface em português do Brasil.
 
 ## Fora da v1
 

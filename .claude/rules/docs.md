@@ -8,7 +8,7 @@ paths:
 
 # Documents
 
-- One fact lives in one file, and the others point to it: rules in `PRODUCT.md`, how in `ARCHITECTURE.md`, why in `DECISIONS.md`, production in `DEPLOY.md`, what is open in `ROADMAP.md`.
+- One fact lives in one file, and the others point to it: rules in `PRODUCT.md`, looks and tone in `DESIGN.md`, how in `ARCHITECTURE.md`, why in `DECISIONS.md`, production in `DEPLOY.md`, what is open in `ROADMAP.md`.
 - They describe how it is now. History stays in Git.
 - Plain Brazilian Portuguese, short sentences, for a reader who does not know the code. The two READMEs change together.
 - A decision has a number, what was discarded and the reason. The next one gets the next number.

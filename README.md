@@ -80,6 +80,7 @@ The API is described in [api/openapi.yaml](api/openapi.yaml). After changing tha
 The documents are in Portuguese.
 
 - [Product](docs/PRODUCT.md): scope, vocabulary and rules
+- [Design](docs/DESIGN.md): looks, screen patterns and tone of the texts
 - [Architecture](docs/ARCHITECTURE.md): components, import, offline and security
 - [Decisions](docs/DECISIONS.md): what was chosen and why
 - [Production](docs/DEPLOY.md): how to publish a version and restore a backup
