@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 
 import type { Account, Card, Cycle, Transaction } from '../api/client'
 import { useAccounts, useCategories, type useCycle, usePeople, usePlans, useTransactions } from '../api/queries'
@@ -13,7 +13,7 @@ import type { ToastMessage } from '../components/Toast'
 import { TransactionList } from '../components/TransactionList'
 import { dayName } from '../lib/dates'
 import { money } from '../lib/money'
-import { byCategory } from '../lib/summary'
+import { byCategory, spentIn } from '../lib/summary'
 
 export type CycleScreen = {
   seen: ReturnType<typeof useCycle> // the cycle chosen in the picker
@@ -54,16 +54,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cycle.current && !cycle.plan && accounts.data.length > 0 && (
               <button className="btn" onClick={() => setEditing('plan')}>Calcular quanto posso gastar</button>
             )}
-            {cycle.cards.map((card) => (
-              <CardRow
-                key={card.account_id}
-                card={card}
-                cycle={cycle}
-                now={now}
-                edit={(account) => setEditing(account)}
-                account={accounts.data.find((a) => a.id === card.account_id)}
-              />
-            ))}
+            <Paid cycle={cycle} accounts={accounts.data} transactions={transactions.data} now={now} edit={setEditing} />
             {cycle.current && accounts.data.length > 0 && <More cycle={cycle} now={now} />}
           </div>
           <div className="more">
@@ -119,27 +110,65 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   )
 }
 
-type CardRowProps = { card: Card; cycle: Cycle; now: string; account?: Account; edit: (account: Account) => void }
+type PaidProps = { cycle: Cycle; accounts: Account[]; transactions: Transaction[]; now: string; edit: (account: Account) => void }
 
-/** The free limit, which for a purchase on credit may be less than what can still be spent. */
-function CardRow({ card, cycle, now, account, edit }: CardRowProps) {
+/** How much of the cycle is in the invoice, how much left the accounts, and the free limit. */
+function Paid({ cycle, accounts, transactions, now, edit }: PaidProps) {
+  const cards = accounts.filter((a) => a.kind === 'credit_card')
+  const direct = spentIn(transactions, accounts.filter((a) => a.kind !== 'credit_card'))
+  const name = cycle.current ? 'Fatura até agora' : cycle.to < now ? 'Fatura' : 'Fatura prevista'
+  return (
+    <div className="paid">
+      {cards.map((account) => {
+        const card = cycle.cards.find((c) => c.account_id === account.id)
+        const { cents, shared } = spentIn(transactions, [account])
+        const notes = [
+          card && account.due_day && `fecha em ${dayName(card.closes, now)}`,
+          shared > 0 && `inclui ${money(shared)} de outras pessoas`,
+        ].filter(Boolean)
+        return (
+          <Fragment key={account.id}>
+            <div className="card-row">
+              <p>
+                {name}{cards.length > 1 && `, ${account.name}`}
+                {notes.length > 0 && <small>{notes.join(', ')}</small>}
+              </p>
+              <b>{money(card?.invoice_cents ?? cents)}</b>
+            </div>
+            {card && <FreeLimit card={card} cycle={cycle} account={account} several={cards.length > 1} edit={edit} />}
+          </Fragment>
+        )
+      })}
+      {direct.cents !== 0 && (
+        <div className="card-row">
+          <p>
+            Pix, débito e boletos
+            <small>{direct.shared > 0 ? `direto da conta, inclui ${money(direct.shared)} de outras pessoas` : 'direto da conta'}</small>
+          </p>
+          <b>{money(direct.cents)}</b>
+        </div>
+      )}
+    </div>
+  )
+}
+
+type FreeLimitProps = { card: Card; cycle: Cycle; account: Account; several: boolean; edit: (account: Account) => void }
+
+/** For a purchase on credit, it may be less than what can still be spent. */
+function FreeLimit({ card, cycle, account, several, edit }: FreeLimitProps) {
   const free = card.free_cents
-  const ask = !account?.due_day ? 'Informar vencimento' : 'Informar limite'
   return (
     <div className="card-row">
       <p>
-        {cycle.cards.length > 1 ? card.name : free === null ? 'Cartão' : 'Limite livre no cartão'}
-        <small>
-          Fatura até agora: {money(card.invoice_cents)}
-          {account?.due_day && `, fecha em ${dayName(card.closes, now)}`}
-        </small>
+        Limite livre{several && `, ${account.name}`}
+        {free !== null && <small>de {money(card.limit_cents!)}</small>}
       </p>
-      {free === null || !account?.due_day ? (
-        account && <button className="link" onClick={() => edit(account)}>{ask}</button>
+      {free === null || !account.due_day ? (
+        <button className="link" onClick={() => edit(account)}>{account.due_day ? 'Informar limite' : 'Informar vencimento'}</button>
       ) : (
         <p>
           <b>{money(free)}</b>
-          <small>{cycle.plan && free < cycle.left_cents ? 'no crédito, vale este' : `de ${money(card.limit_cents!)}`}</small>
+          {cycle.plan && free < cycle.left_cents && <small>no crédito, vale este</small>}
         </p>
       )}
     </div>

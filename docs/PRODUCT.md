@@ -126,6 +126,8 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - O elemento marcante é a comanda de papel: amarela para o número principal do usuário, e nas
   outras cores do talão (rosa, azul, verde) para cada pessoa. O resto da tela é neutro.
 - Abaixo do "posso gastar", o app mostra quanto dá por dia até o fechamento.
+- Logo depois do papel, o app separa o que está na fatura, o que saiu direto da conta e o limite
+  livre. Esses valores são inteiros, com a parte de outras pessoas indicada.
 - Títulos usam "Comanda de Ana", sem artigo, porque o app não sabe o gênero da pessoa.
 - Sem renda informada, a tela inicial mostra os gastos do ciclo e convida a informar a renda.
 - Interface em português do Brasil.

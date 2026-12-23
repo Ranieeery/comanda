@@ -335,7 +335,8 @@ test('how much can still be spent', async ({ page }) => {
   await page.getByRole('button', { name: 'Informar limite' }).click()
   await page.getByLabel('Limite').pressSequentially('300000')
   await send(page, 'Salvar alterações')
-  await expect(page.locator('.card-row')).toContainText('no crédito, vale este')
+  await expect(page.locator('.card-row').filter({ hasText: 'Limite livre' })).toContainText('no crédito, vale este')
+  await expect(page.locator('.card-row').filter({ hasText: 'Fatura até agora' })).toContainText('fecha em 25 de dezembro')
 
   // A fixed expense counts before it is paid, and then the real amount takes its place.
   await page.getByRole('link', { name: /Plano do ciclo/ }).click()
@@ -412,6 +413,7 @@ test('the closing can be corrected, and the cycle turns', async ({ page }) => {
   await page.reload()
   await page.getByRole('button', { name: /24 nov a 24 dez Sobrou/ }).click()
   await expect(page.locator('.slip')).toContainText('Guardado de verdade')
+  await expect(page.locator('.card-row').filter({ hasText: /^Fatura/ })).toBeVisible()
   expect(await slipCents(page)).toBe(left)
   await page.getByRole('button', { name: 'Próximo ciclo' }).click()
   await expect(page.locator('.slip')).toContainText('por dia até 24 de janeiro de 2027')

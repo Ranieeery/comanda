@@ -21,3 +21,10 @@ export function byCategory(transactions: Transaction[], categories: Category[]) 
   }
   return slices
 }
+
+/** What was spent through some accounts, minus the refunds, and how much of it is of other people. */
+export function spentIn(transactions: Transaction[], accounts: { id: string }[]) {
+  const spent = transactions.filter((t) => (t.kind === 'expense' || t.kind === 'refund') && accounts.some((a) => a.id === t.account_id))
+  const cents = -spent.reduce((sum, t) => sum + t.amount_cents, 0)
+  return { cents, shared: cents + spent.reduce((sum, t) => sum + ownCents(t), 0) }
+}

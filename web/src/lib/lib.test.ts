@@ -5,7 +5,7 @@ import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
 import { amount, money, typedCents } from './money'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
-import { byCategory } from './summary'
+import { byCategory, spentIn } from './summary'
 
 describe('money', () => {
   it('formats cents', () => {
@@ -60,6 +60,12 @@ describe('summary', () => {
     const got = byCategory([spend(-1000, 'a'), spend(300, 'a', 'refund'), spend(-5000, null, 'transfer'), spend(5000, null, 'transfer'), spend(200, 'b', 'refund')],
       [{ id: 'a', name: 'Mercado' }, { id: 'b', name: 'Lazer' }])
     expect(got).toEqual([{ name: 'Mercado', cents: 700 }])
+  })
+  it('separates the card from the account, with the part of other people', () => {
+    const on = (account_id: string, t: Transaction, shared = 0) => ({ ...t, account_id, shares: shared ? [{ person_id: 'p', amount_cents: shared }] : [] })
+    const all = [on('card', spend(-1000), 400), on('card', spend(300, null, 'refund'), 100), on('bank', spend(-50)), on('bank', spend(-900, null, 'transfer')), on('bank', spend(5000))]
+    expect(spentIn(all, [{ id: 'card' }])).toEqual({ cents: 700, shared: 300 })
+    expect(spentIn(all, [{ id: 'bank' }])).toEqual({ cents: 50, shared: 0 })
   })
   it('groups the smallest ones', () => {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
