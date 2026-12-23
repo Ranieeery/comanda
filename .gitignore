@@ -25,3 +25,7 @@ web/playwright-report/
 # Backups
 *.dump
 *.age
+
+# Ajustes locais de agentes
+.claude/settings.local.json
+CLAUDE.local.md
