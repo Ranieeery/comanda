@@ -27,8 +27,16 @@ function remember(what: string) {
   changed()
 }
 
+/** Some ad blockers, such as AdGuard, take the manifest out of every page to avoid the banners of
+ * other sites. Without it the browser does not see an app here, and installs a page with its bar. */
+function keepManifest() {
+  if (document.querySelector('link[rel=manifest]')) return
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.webmanifest' }))
+}
+
 /** The browser offers it once, maybe before the first screen, and only when it decides to. */
 export function watchInstall() {
+  keepManifest()
   addEventListener('beforeinstallprompt', (offer) => {
     offer.preventDefault() // the app has its own invitation
     event = offer as InstallEvent

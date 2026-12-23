@@ -43,6 +43,26 @@ test('opens and records without a connection', async ({ page, context }) => {
   await expect(page.getByText(/^Sem conexão/)).toHaveCount(0)
 })
 
+test('an ad blocker does not take the app away', async ({ page, context }) => {
+  await signIn(page)
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(1)
+
+  // It empties what the app kept, and leaves its own mark.
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) await caches.delete(name)
+    await caches.open('of-the-ad-blocker')
+  })
+  await page.reload()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(2)
+  await expect.poll(() => page.evaluate(async () => !!(await caches.match('/')))).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await context.setOffline(false)
+})
+
 test('something recorded offline can be given up', async ({ page, context }) => {
   await signIn(page)
   await expect(slip(page)).toBeVisible()

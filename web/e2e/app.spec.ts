@@ -627,6 +627,18 @@ test('without the service, shows the last data, or says so and recovers', async 
   await expect(page.getByText(/^Sem conexão/)).toHaveCount(0)
 })
 
+test('puts back the manifest that an ad blocker took out', async ({ page }) => {
+  await page.route('/', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, body: (await response.text()).replace(/<link rel="manifest"[^>]*>/, '') })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
+  await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/manifest.webmanifest')
+  const cdp = await page.context().newCDPSession(page)
+  await expect.poll(async () => (await cdp.send('Page.getAppManifest')).url).toContain('/manifest.webmanifest')
+})
+
 test('invites to install the app', async ({ page, browser }) => {
   // The tests offer it themselves, to know when.
   const offer = (page: Page) =>
