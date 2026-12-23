@@ -36,6 +36,9 @@ docker run --rm --network $id -e MIGRATION_DATABASE_URL="postgres://comanda_owne
 sql -d comanda <deploy/backup/role.sql
 sql -d comanda -c "ALTER ROLE comanda_backup PASSWORD 'test'" -c "SELECT auth_sign_in('test', name, name) FROM unnest(ARRAY['ana', 'bia']) name" >/dev/null
 sql -d comanda <<'SQL'
+CREATE ROLE neon_superuser;
+CREATE ROLE neon_internal;
+ALTER DEFAULT PRIVILEGES FOR ROLE neon_internal IN SCHEMA public GRANT ALL ON TABLES TO neon_superuser;
 INSERT INTO accounts (user_id, kind, name) SELECT id, 'checking', 'Conta' FROM users;
 INSERT INTO transactions (id, user_id, account_id, date, amount_cents, description)
 SELECT uuidv7(), user_id, id, '2026-12-01', -n, 'Açaí ' || n FROM accounts, generate_series(1, 500) n;
@@ -55,8 +58,11 @@ name=$(sed -n 's/^sent \([^,]*\),.*/\1/p' <<<"$sent")
 
 s3 "http://$id-s3:9000/backups/$name" >"$work/file"
 if grep -aq "Conta\|PGDMP" "$work/file"; then echo "FAIL: the file is readable without the key" && exit 1; fi
-docker run --rm -i -v "$(cygpath -m "$work" 2>/dev/null || echo "$work"):/work:ro" --user root --entrypoint age $id -d -i /work/key /work/file |
-	docker exec -i $id-db pg_restore -h 127.0.0.1 -U postgres --exit-on-error --no-owner --role=comanda_owner -d restored
+# The other place does not have the internal roles of Neon.
+sql -d comanda -c 'ALTER DEFAULT PRIVILEGES FOR ROLE neon_internal IN SCHEMA public REVOKE ALL ON TABLES FROM neon_superuser' -c 'DROP ROLE neon_internal, neon_superuser'
+here=$(cygpath -m "$work" 2>/dev/null || echo "$work")
+docker run --rm --network $id --user root -v "$here/key:/key:ro" -v "$here/file:/file:ro" \
+	-e DATABASE_URL="postgres://comanda_owner:test@$id-db/restored" --entrypoint sh $id /restore.sh
 
 state() {
 	sql -d "$1" -c "SELECT 'transactions', count(*), sum(amount_cents), md5(string_agg(t::text, '' ORDER BY id)) FROM transactions t" \

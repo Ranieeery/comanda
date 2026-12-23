@@ -9,8 +9,8 @@ installment plan ends, and keeps a tab (a *comanda*) for every person who bought
 on your card.
 
 **Status:** early development. You can record what comes in and goes out, by
-account and category, with screens for phone and computer. It is not online yet, and the
-features below come next. See the [roadmap](docs/ROADMAP.md).
+account and category, with screens for phone and computer. The features below
+come next. See the [roadmap](docs/ROADMAP.md).
 
 ## What it will do
 
@@ -80,6 +80,7 @@ The documents are in Portuguese.
 - [Product](docs/PRODUCT.md): scope, vocabulary and rules
 - [Architecture](docs/ARCHITECTURE.md): components, import, offline and security
 - [Decisions](docs/DECISIONS.md): what was chosen and why
+- [Production](docs/DEPLOY.md): how to publish a version and restore a backup
 - [Roadmap](docs/ROADMAP.md): deliveries, open questions and what comes later
 
 ## License

@@ -8,8 +8,8 @@ Ele segue o ciclo da fatura do cartão em vez do mês do calendário, sabe quand
 parcelamento termina e mantém uma comanda para cada pessoa que comprou algo no seu cartão.
 
 **Status:** início do desenvolvimento. Já dá para registrar o que entra e o que sai, por
-conta e categoria, com telas para celular e computador. Ainda não está no ar, e os recursos
-abaixo vêm a seguir. Veja o [roadmap](docs/ROADMAP.md).
+conta e categoria, com telas para celular e computador. Os recursos abaixo
+vêm a seguir. Veja o [roadmap](docs/ROADMAP.md).
 
 ## O que ele vai fazer
 
@@ -76,6 +76,7 @@ rode `npm run api` em `web` para atualizar os tipos do front-end.
 - [Produto](docs/PRODUCT.md): escopo, vocabulário e regras
 - [Arquitetura](docs/ARCHITECTURE.md): componentes, importação, offline e segurança
 - [Decisões](docs/DECISIONS.md): o que foi escolhido e por quê
+- [Produção](docs/DEPLOY.md): como publicar uma versão e restaurar um backup
 - [Roadmap](docs/ROADMAP.md): entregas, pontos em aberto e o que vem depois
 
 ## Licença

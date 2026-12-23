@@ -1,0 +1,51 @@
+# Produção
+
+Como o app roda em <https://comanda.raniery.dev> e o que fazer quando algo dá errado. Os motivos
+estão em [DECISIONS.md](DECISIONS.md).
+
+| Peça | Onde | O que faz |
+| --- | --- | --- |
+| Worker `comanda` | Cloudflare | Recebe o domínio e repassa ao serviço, com um segredo |
+| Serviço `comanda` | Cloud Run, São Paulo | O app, com no máximo uma instância |
+| Job `comanda-migrate` | Cloud Run | Aplica as migrações, com a credencial do dono do banco |
+| Job `comanda-backup` | Cloud Run, todo dia às 3h30 | Copia o banco, cifra e envia ao R2 |
+| Banco | Neon, São Paulo | PostgreSQL 18 |
+| Bucket `comanda-backups` | Cloudflare R2 | Guarda cada cópia por 90 dias, e nada pode ser apagado nos primeiros 30 |
+
+Os segredos ficam no Secret Manager do Google, e cada conta de serviço lê só os que usa. A cota
+gratuita é de 6 versões ativas. Ao trocar um segredo, destrua a versão antiga.
+
+## Publicar uma versão
+
+```sh
+IMG=southamerica-east1-docker.pkg.dev/comanda-518601/comanda/comanda:$(git rev-parse --short HEAD)
+docker build -t $IMG . && docker push $IMG
+gcloud run jobs update comanda-migrate --image $IMG --region southamerica-east1 --execute-now --wait
+gcloud run deploy comanda --image $IMG --region southamerica-east1
+```
+
+A migração vem antes, porque o serviço não inicia com o banco desatualizado. Por isso, uma
+migração precisa funcionar também com a versão anterior do app.
+
+O Worker muda pouco: `npx wrangler deploy`, dentro de `deploy`.
+
+## Restaurar um backup
+
+A cópia só abre com a chave `backup-key.txt`, que fica com o dono, fora do repositório e da nuvem
+onde o app roda. **Sem ela, nenhum backup serve.**
+
+1. Baixe o arquivo `.dump.age` do bucket `comanda-backups`.
+2. Crie um banco vazio, com os papéis `comanda_owner` e `comanda_app`.
+3. Restaure, com o endereço do dono em `DATABASE_URL`:
+
+```sh
+docker build -t comanda-backup deploy/backup
+docker run --rm --user root -v ./copia.dump.age:/file:ro -v ./backup-key.txt:/key:ro \
+  -e DATABASE_URL --entrypoint sh comanda-backup /restore.sh
+```
+
+É tudo ou nada: se algo falhar, o banco continua vazio. Depois, aponte o segredo `database-url`
+para o novo banco e publique o serviço de novo.
+
+O CI repete uma cópia e uma restauração com dados fictícios a cada mudança. Em 23/12/2026, uma
+cópia real foi restaurada fora do Neon e conferida.

@@ -156,4 +156,5 @@ Meta de R$ 0 por mês e teto de R$ 30. Limites consultados em 22/12/2026:
 - Diário, cifrado antes de sair do ambiente que o gera, com destino a um bucket privado no R2.
 - A chave privada fica só com o dono, fora do GitHub e da nuvem.
 - Nunca é publicado como artefato do GitHub, porque o repositório é público.
-- Só conta como pronto depois de uma restauração testada.
+- Só conta como pronto depois de uma restauração testada. O passo a passo está em
+  [DEPLOY.md](DEPLOY.md).

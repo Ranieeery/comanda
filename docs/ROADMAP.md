@@ -17,7 +17,10 @@ bater com a fatura do Nubank, centavo por centavo.
 - [x] API de contas, categorias e lançamento manual
 - [x] Telas de contas, categorias e lançamento manual
 - [x] CI e alerta de orçamento
-- [ ] Deploy e backup
+- [x] Produção no Cloud Run, com domínio
+- [x] Backup diário, com restauração testada
+- [ ] Aviso quando o backup falhar
+- [ ] Deploy automático
 
 **Pronta quando** um lançamento feito no celular aparece no computador, um usuário não lê os
 dados de outro nem com o filtro do código removido, e um backup foi restaurado.

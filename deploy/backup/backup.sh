@@ -1,5 +1,7 @@
 # Dumps the database, encrypts it and only then sends it out. The key that decrypts is not here.
 set -eu -o pipefail
+# In production the secrets come in one file, because the free quota counts each secret.
+if [ -n "${SECRETS_FILE:-}" ]; then . "$SECRETS_FILE"; fi
 : "${DATABASE_URL:?}" "${AGE_RECIPIENT:?}" "${S3_BUCKET_URL:?}" "${S3_KEY_ID:?}" "${S3_SECRET:?}"
 
 name="comanda-$(date -u +%Y-%m-%dT%H%M%SZ).dump.age"
