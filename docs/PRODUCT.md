@@ -81,6 +81,7 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 - O usuário informa o total e o número de parcelas, e o app cria as futuras.
 - Dá para cadastrar uma compra em andamento, por exemplo "estou na 4/10".
 - Cada compra mostra a data da última parcela e quanto libera por ciclo quando acabar.
+- Tocar em uma fatura do gráfico mostra as compras parceladas dela e leva ao extrato do ciclo.
 - Estorno e antecipação fazem parte da v1.
 
 ### Gastos fixos

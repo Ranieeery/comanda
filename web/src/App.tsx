@@ -74,7 +74,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
     else setEditing(what)
   }
 
-  const shared = { seen, now, edit, picker: <CyclePicker cycle={seen.data} id={cycle} go={go} now={now} /> }
+  const shared = { seen, now, edit, go, picker: <CyclePicker cycle={seen.data} id={cycle} go={go} now={now} /> }
   return (
     <>
       <Nav screen={screen} add={() => edit('new')} />
@@ -95,7 +95,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
         )}
         {screen === 'comandas' && <People now={now} notify={setToast} />}
         {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
-        {screen === 'parcelas' && <Plans now={now} notify={setToast} />}
+        {screen === 'parcelas' && <Plans now={now} go={go} notify={setToast} />}
         {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
         {screen === 'ajustes' && <Settings user={user} now={now} notify={setToast} />}
       </main>

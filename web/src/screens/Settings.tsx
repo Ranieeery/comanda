@@ -3,9 +3,11 @@ import { type ComponentProps, useState } from 'react'
 import type { Account, User } from '../api/client'
 import { useAccounts, useCategories, useSignOut } from '../api/queries'
 import { Failed } from '../components/Failed'
+import { iosSteps } from '../components/InstallNote'
 import { kindNames, NameDialog } from '../components/NameDialog'
 import type { ToastMessage } from '../components/Toast'
 import { money } from '../lib/money'
+import { install, useInstall } from '../offline/install'
 import { clearOutbox, useUnsent } from '../offline/outbox'
 import { Privacy } from './Privacy'
 
@@ -19,6 +21,7 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
   const categories = useCategories()
   const signOut = useSignOut()
   const waiting = useUnsent(user.id)
+  const { way } = useInstall()
   const [leaving, setLeaving] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
 
@@ -71,6 +74,19 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
           </div>
           {list('category', categories.data, categories)}
         </section>
+        {way !== 'installed' && (
+          <section className="block">
+            <div className="head">
+              <h2>Instalar o app</h2>
+              {way === 'button' && <button className="link" onClick={install}>Instalar</button>}
+            </div>
+            <p className="soft">
+              {way === 'button' && 'Abre direto da tela inicial, sem a barra do navegador.'}
+              {way === 'ios' && iosSteps}
+              {way === 'menu' && 'No menu do navegador, procure Instalar app ou Adicionar à tela inicial.'}
+            </p>
+          </section>
+        )}
         <Privacy user={user} now={now} notify={notify} />
         <section className="block">
           <p className="soft">Usuário: {user.name}</p>

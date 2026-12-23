@@ -12,7 +12,7 @@ import { money } from '../lib/money'
 
 type Notify = (message: ToastMessage) => void
 
-export function Plans({ now, notify }: { now: string; notify: Notify }) {
+export function Plans({ now, go, notify }: { now: string; go: (cycle: string) => void; notify: Notify }) {
   const query = useCycle(now)
   const cycle = query.data
   const plans = usePlans(cycle)
@@ -34,8 +34,8 @@ export function Plans({ now, notify }: { now: string; notify: Notify }) {
         )}
         {cycle && plans.data && plans.data.length > 0 && (
           <>
-            <p className="lead">{cycle.by_card ? 'Sua parte das compras parceladas em cada fatura, pelo mês em que ela vence, em reais.' : 'Sua parte das compras parceladas em cada mês, em reais.'}</p>
-            <PlanColumns plans={plans.data} cycle={cycle} now={now} />
+            <p className="lead">{cycle.by_card ? 'Sua parte das compras parceladas em cada fatura, pelo mês em que ela vence, em reais. Toque em uma para ver as compras.' : 'Sua parte das compras parceladas em cada mês, em reais. Toque em um para ver as compras.'}</p>
+            <PlanColumns plans={plans.data} cycle={cycle} now={now} go={go} />
             <section className="block">
               <div className="head">
                 <h2>Quando cada compra acaba</h2>

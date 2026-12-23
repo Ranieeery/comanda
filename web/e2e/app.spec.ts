@@ -190,7 +190,7 @@ test('instalments written by hand', async ({ page }) => {
   await add(page).click()
   await page.getByLabel('Valor em reais').pressSequentially('10000')
   await page.getByLabel('Onde foi').fill('Tênis')
-  await page.getByLabel('Parcelas').selectOption('3 vezes')
+  await dialog(page).getByLabel('Parcelas').selectOption('3 vezes')
   await expect(page.getByText('Cada parcela fica em R$ 33,33')).toBeVisible()
 
   // The answers are lost, and the person changes their mind twice before there is a connection.
@@ -204,7 +204,7 @@ test('instalments written by hand', async ({ page }) => {
   await expect(dialog(page)).toBeHidden()
   for (const count of ['À vista', '4 vezes']) {
     await waiting(page).getByRole('button', { name: /Tênis/ }).click()
-    await page.getByLabel('Parcelas').selectOption(count)
+    await dialog(page).getByLabel('Parcelas').selectOption(count)
     await send(page, 'Salvar alterações')
     await expect(dialog(page)).toBeHidden()
   }
@@ -281,6 +281,22 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
 
   await open(page, 'Parcelas')
   await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, acaba na fatura de março de 2027/ })).toBeVisible()
+
+  // Each invoice opens what is in it, and leads to the rest of its cycle.
+  await page.getByRole('button', { name: /^Parcelas da fatura de março de 2027/ }).click()
+  await expect(dialog(page).getByRole('listitem').filter({ hasText: 'Eletro Exemplo' })).toContainText('Última parcela, 12 de 12')
+  const total = (await dialog(page).getByRole('listitem').last().textContent())!.replace('Total', '')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: `Parcelas da fatura de março de 2027: ${total}` })).toBeFocused()
+  await page.getByRole('button', { name: /^Parcelas da fatura de abril de 2027/ }).click()
+  await expect(dialog(page)).toContainText('Nenhuma parcela nesta fatura.')
+  await page.keyboard.press('Escape')
+  await open(page, 'Início')
+  await page.getByRole('button', { name: /^Parcelas da fatura de março de 2027/ }).click()
+  await send(page, 'Ver todos os gastos do ciclo')
+  await expect(page.getByRole('heading', { level: 1, name: 'Extrato' })).toBeVisible()
+  await expect(page.locator('.month')).toContainText('25 jan a 21 fev')
+  await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 12 de 12/ })).toBeVisible()
   await page.goto('/#importar')
   await choose(page, 'card')
   await expect(page.getByText('Os 10 lançamentos deste arquivo já foram importados.')).toBeVisible()
@@ -467,7 +483,7 @@ test('tabs of other people', async ({ page }) => {
   await page.getByLabel('Onde foi').fill('Jantar')
   await page.getByLabel('Valor em reais').pressSequentially('2000')
   await page.getByRole('button', { name: 'Da última vez foi para a comanda de Ana. Pôr de novo?' }).click()
-  await page.getByLabel('Parcelas').selectOption('2 vezes')
+  await dialog(page).getByLabel('Parcelas').selectOption('2 vezes')
   await send(page, 'Lançar')
   await expect(dialog(page)).toBeHidden()
 
@@ -553,6 +569,33 @@ test('without the service, shows the last data, or says so and recovers', async 
   await page.getByRole('button', { name: 'Tentar de novo' }).click()
   await expect(slip(page)).toBeVisible()
   await expect(page.getByText(/^Sem conexão/)).toHaveCount(0)
+})
+
+test('invites to install the app on the phone, once', async ({ page }) => {
+  // The browser of the tests never offers it by itself.
+  const offer = () =>
+    page.evaluate(() => {
+      const prompt = () => Promise.resolve(void (document.body.dataset.asked = 'yes'))
+      dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }))
+    })
+  const note = page.getByRole('region', { name: 'Instalar o app' })
+  await signIn(page)
+  await expect(slip(page)).toBeVisible()
+  await expect(note).toHaveCount(0)
+  await offer()
+  await expect(note).toBeInViewport({ ratio: 1 })
+  await note.getByRole('button', { name: 'Agora não' }).click()
+  await expect(note).toHaveCount(0)
+  await page.reload()
+  await expect(slip(page)).toBeVisible()
+  await offer()
+  await expect(note).toHaveCount(0)
+
+  // It is still in the settings.
+  await open(page, 'Ajustes')
+  await page.getByRole('button', { name: 'Instalar', exact: true }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-asked', 'yes')
+  await expect(page.getByText('No menu do navegador')).toBeVisible()
 })
 
 test('an expired session goes back to the sign-in screen', async ({ page }) => {

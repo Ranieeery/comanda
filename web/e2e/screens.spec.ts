@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 
-import { add, choose, open, signIn, test } from './helpers'
+import { add, choose, dialog, open, signIn, test } from './helpers'
 
 // These only read what app.spec.ts left behind, so they can run at the same time.
 test.describe.configure({ mode: 'parallel' })
@@ -64,13 +64,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByText('Dividir', { exact: true }).click()
     await page.getByRole('checkbox', { name: 'Ana' }).check()
     await check('purchase')
-    await page.getByLabel('Parcelas').selectOption('3 vezes')
+    await dialog(page).getByLabel('Parcelas').selectOption('3 vezes')
     await check('form')
     await page.keyboard.press('Escape')
     await open(page, 'Parcelas')
     await page.locator('.row').first().click()
     await check('plan')
     await page.keyboard.press('Escape')
+    await page.locator('.cols button').first().click()
+    await check('invoice')
+    await page.keyboard.press('Escape')
+    await open(page, 'Início')
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: () => {} })))
+    await expect(page.locator('.install')).toBeAttached()
+    await check('install')
     await page.goto('/#importar')
     await expect(page.getByRole('heading', { name: 'Importações' })).toBeVisible()
     await check('import')

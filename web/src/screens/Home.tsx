@@ -6,6 +6,7 @@ import { BudgetDialog } from '../components/BudgetDialog'
 import { Failed } from '../components/Failed'
 import { NameDialog } from '../components/NameDialog'
 import { Icon } from '../components/icons'
+import { InstallNote } from '../components/InstallNote'
 import { PendingList } from '../components/PendingList'
 import { PeopleTiles } from '../components/PeopleTiles'
 import { PlanColumns } from '../components/PlanColumns'
@@ -22,10 +23,11 @@ export type CycleScreen = {
   picker: ReactNode
   now: string
   edit: (transaction: Transaction | Pending | 'new') => void
+  go: (cycle: string) => void
   notify: (message: ToastMessage) => void
 }
 
-export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
+export function Home({ seen, picker, now, edit, go, notify }: CycleScreen) {
   const cycle = seen.data
   const transactions = useTransactions(cycle?.id)
   const categories = useCategories()
@@ -77,7 +79,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
                   <h2>Parcelas por {cycle.by_card ? 'fatura' : 'mês'} (R$)</h2>
                   <a className="link" href="#parcelas">Ver compras</a>
                 </div>
-                <PlanColumns plans={plans.data} cycle={cycle} now={now} />
+                <PlanColumns plans={plans.data} cycle={cycle} now={now} go={go} />
               </section>
             )}
             {slices.length > 0 && (
@@ -108,6 +110,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
           </div>
         </div>
       )}
+      {!!accounts.data?.length && <InstallNote />}
       {cycle && editing === 'plan' && <BudgetDialog cycle={cycle} close={() => setEditing(null)} />}
       {editing && editing !== 'plan' && <NameDialog kind="account" item={editing} close={() => setEditing(null)} notify={notify} />}
     </>
