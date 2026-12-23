@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows
 id=comanda-backup-test
+login=key:secretsecret # of the throwaway bucket
 work=$(mktemp -d)
 clean() {
 	docker rm -fv $id-db $id-s3 $id-check >/dev/null 2>&1 || true
@@ -22,7 +23,7 @@ docker run -d --name $id-s3 --network $id -e RUSTFS_ACCESS_KEY=key -e RUSTFS_SEC
 sql() { docker exec -i $id-db psql -h 127.0.0.1 -U postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
 for _ in $(seq 60); do sql -c 'SELECT 1' >/dev/null 2>&1 && break || sleep 0.5; done
 
-s3() { docker run --rm --network $id --entrypoint curl $id -sf --user key:secretsecret --aws-sigv4 aws:amz:auto:s3 "$@"; }
+s3() { docker run --rm --network $id --entrypoint curl $id -sf --user "$login" --aws-sigv4 aws:amz:auto:s3 "$@"; }
 for _ in $(seq 60); do s3 -X PUT "http://$id-s3:9000/backups" >/dev/null && break || sleep 0.5; done
 
 sql <<'SQL'
