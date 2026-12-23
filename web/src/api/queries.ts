@@ -282,6 +282,11 @@ export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: () =>
 export const useEndDevice = () => useChange((id: string) => send(api.DELETE('/api/sessions/{id}', { params: { path: { id } } })))
 export const exportFile = (format: 'json' | 'csv') =>
   send<Blob>(api.GET('/api/export', { params: { query: { format } }, parseAs: 'blob' }) as Promise<{ data?: Blob; error?: unknown; response: Response }>)
+export const useClearRecords = (id: string) =>
+  useChange(async () => {
+    await send(api.DELETE('/api/records'))
+    clearOutbox(id) // what waits in this device was also recorded
+  })
 export const useDeleteUser = (id: string) =>
   useMutation({
     mutationFn: () => send(api.DELETE('/api/me')),

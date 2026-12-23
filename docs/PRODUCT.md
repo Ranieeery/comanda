@@ -160,7 +160,11 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 ### Seus dados
 
 - Exportar gera um JSON com tudo ou uma planilha CSV com os lançamentos.
-- Excluir a conta apaga tudo na hora. As cópias de segurança cifradas ainda guardam os dados por até
+- Limpar os lançamentos serve para recomeçar. Saem os lançamentos, as parcelas, as importações, o que
+  está nas comandas e os ciclos anteriores. Ficam as contas, as categorias, as pessoas, os fechamentos,
+  a renda, o valor a guardar e os gastos fixos ainda ativos. A categoria lembrada de cada loja se perde.
+- Excluir a conta apaga tudo, inclusive o acesso.
+- Os dois valem na hora e não têm volta. As cópias de segurança cifradas ainda guardam os dados por até
   90 dias.
 
 ## Interface

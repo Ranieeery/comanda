@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete every transaction, plan and import, and keep what was set up. There is no way back.
+         * @description Accounts, categories, people, closings, the income and the fixed expenses stay. The amounts planned count from the current cycle on, because the cycles before it have nothing any more.
+         */
+        delete: operations["clearRecords"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -1367,6 +1387,26 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted, and the session ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["LoginAgain"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clearRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
             204: {
                 headers: {
                     [name: string]: unknown;

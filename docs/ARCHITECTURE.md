@@ -136,8 +136,8 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 - Compras pendentes aparecem marcadas até o servidor confirmar, e já contam no "posso gastar".
 - Corrigir uma compra pendente cria outro UUID e remove antes a versão anterior, que pode ter
   chegado ao servidor sem o aparelho saber. Excluir também a remove de lá.
-- O servidor guarda os IDs do que foi excluído. Um reenvio atrasado não traz de volta o que foi
-  excluído em outro aparelho.
+- O servidor guarda os IDs do que foi excluído, também ao limpar os lançamentos. Um reenvio atrasado
+  não traz de volta o que foi excluído em outro aparelho.
 - O que o servidor recusar fica na fila, marcado, para a pessoa corrigir.
 - Se a sessão expirar, a fila espera o próximo login do mesmo usuário.
 - Os arquivos do app ficam no aparelho por um service worker, que nunca guarda dados. Os dados
@@ -174,7 +174,7 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
   conta do Google não tiver nome, o e-mail aparece no lugar dele.
 - Sessão opaca no banco, só com o hash do token, em cookie `HttpOnly`, `Secure` e `SameSite`.
 - Tela de sessões ativas, com o navegador e o sistema de cada uma e a opção de encerrar.
-- Exportar ou excluir dados exige um login de menos de 10 minutos. O Google pode não pedir a senha
+- Exportar, limpar ou excluir dados exige um login de menos de 10 minutos. O Google pode não pedir a senha
   de novo, então isso protege uma sessão copiada ou esquecida aberta, não um celular desbloqueado.
 - Cada sessão guarda um HMAC do e-mail que a autorizou, com o segredo do Google como chave. Quem sai
   da lista perde o acesso no pedido seguinte, e o e-mail continua fora do banco. Trocar esse segredo

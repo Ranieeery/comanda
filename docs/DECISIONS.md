@@ -30,11 +30,15 @@ soltas. Pessoas não precisam de conta, mas poderão ser ligadas a uma no futuro
 
 ### D6. Entrada manual e OFX
 **Descartado na v1:** CSV, Open Finance e leitura de notificações do banco.
-**Por quê:** o lançamento manual cobre a hora da compra, e o OFX corrige o que faltou. A API
-comercial de Open Finance não cabe no orçamento. O
-[acesso pessoal da Pluggy](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use) lê os
-próprios dados, mas a documentação não informa preço nem limites. Ler notificações exigiria um
-app nativo.
+**Por quê:** o lançamento manual cobre a hora da compra, e o OFX corrige o que faltou. Ler notificações
+exigiria um app nativo.
+
+**Open Finance, revisto em 23/12/2026:** continua fora. Pela Pluggy, o
+[plano comercial](https://www.pluggy.ai/en/pricing) não cabe no orçamento, e o
+[acesso pessoal](https://www.pluggy.ai/meu-pluggy) é gratuito, mas só para as contas do próprio CPF. Ele
+serviria ao autor, não aos convidados, e passaria os dados por mais uma empresa. A escolha é esperar o
+[MCP do Nubank](https://nu-mcp.nubank.com.br/), que está sendo liberado aos poucos. Falta saber se ele
+aceita um app próprio, e não só assistentes de IA, e se traz fatura e parcelas.
 
 ### D7. O nome é Comanda
 **Contra:** a palavra é comum em sistemas para restaurantes.

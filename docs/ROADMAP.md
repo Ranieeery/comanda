@@ -57,7 +57,7 @@ mostra as parcelas futuras e quando cada uma acaba.
 
 ### 5. Offline e controle dos dados
 - [x] Últimos dados e lançamento de compras sem conexão
-- [x] Exportação e exclusão da conta
+- [x] Exportação, limpeza dos lançamentos e exclusão da conta
 - [x] Sessões ativas e novo login para ações sensíveis
 - [x] Tirar alguém da lista de e-mails encerra as sessões dessa pessoa
 
@@ -71,6 +71,7 @@ daqui, amigos podem ser convidados.
 | A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Fim do ciclo |
 | O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Fim do ciclo seguinte |
 | A compra do dia do fechamento cai mesmo na fatura seguinte? O app assume que sim | Conferir na fatura fechada | Fim do ciclo |
+| O MCP do Nubank aceita um app próprio, e traz fatura e parcelas? | Testar quando o acesso for liberado | Sem data |
 | Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
 
 ## Depois da v1
@@ -78,7 +79,7 @@ daqui, amigos podem ser convidados.
 1. [x] Avisos de vencimento e de comanda em atraso
 2. Metas
 3. CSV de outros bancos
-4. Open Finance, se for gratuito
+4. Dados direto do Nubank, quando o MCP dele for liberado (D6)
 5. Amigos ligados às suas comandas
 6. [x] Bloqueio do app por biometria, e depois login próprio
 7. Investimentos

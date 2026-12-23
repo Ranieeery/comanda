@@ -89,6 +89,17 @@ paths:
         "204": { description: "Deleted, and the session ended" }
         "403": { $ref: "#/components/responses/LoginAgain" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/records:
+    delete:
+      operationId: clearRecords
+      summary: Delete every transaction, plan and import, and keep what was set up. There is no way back.
+      description: >
+        Accounts, categories, people, closings, the income and the fixed expenses stay. The amounts
+        planned count from the current cycle on, because the cycles before it have nothing any more.
+      responses:
+        "204": { description: "Deleted" }
+        "403": { $ref: "#/components/responses/LoginAgain" }
+        default: { $ref: "#/components/responses/Problem" }
 
   /api/sessions:
     get:

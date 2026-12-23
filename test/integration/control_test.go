@@ -112,6 +112,87 @@ func TestExportAndDeletion(t *testing.T) {
 	}
 }
 
+func TestClearingKeepsWhatWasSetUp(t *testing.T) {
+	t.Parallel()
+	ana, bia, db := twoUsers(t)
+	admin := connect(t, db.admin)
+	card, bank := ana.card(1, 500000), ana.account("checking", "Conta")
+	leo := ana.person("Léo")
+	rent := ana.fixed(bank.ID, "Aluguel", 150000, 5, "2020-01")
+	ended := ana.fixed(bank.ID, "Academia", 9000, 5, "2020-01")
+	later := ana.fixed(bank.ID, "Escola", 70000, 5, "2090-01")
+	exec(t, admin, `INSERT INTO fixed_amounts (user_id, fixed_id, from_cycle, amount_cents) SELECT user_id, id, '2020-05-01', 0 FROM fixed_expenses WHERE id = $1`, ended)
+	exec(t, admin, `INSERT INTO fixed_amounts (user_id, fixed_id, from_cycle, amount_cents) SELECT user_id, id, '2020-06-01', 160000 FROM fixed_expenses WHERE id = $1`, rent)
+	for cycle, income := range map[string]int{"2020-01": 300000, "2020-03": 480000, "2090-01": 900000} {
+		ana.put(noContent, "/api/cycles/"+cycle+"/plan", fields{"income_cents": income, "save_cents": 100})
+	}
+	bought := ana.post("/api/transactions", with(purchase(card.ID, "2026-12-10", -1000, "Jantar"), "shares", []fields{share(leo, 500)}))
+	ana.post("/api/transactions", with(purchase(bank.ID, "2026-12-11", -150000, "Aluguel"), "fixed_id", rent))
+	plan := ana.post("/api/plans", fields{"id": uuid.New(), "account_id": card.ID, "date": "2026-12-01", "total_cents": -300, "description": "Fone", "count": 3})
+	ana.importFile(statementFile(t, "card.ofx"))
+	other := bia.account("checking", "Conta da Bia")
+	bia.post("/api/transactions", purchase(other.ID, "2026-12-10", -1, "Compra da Bia"))
+
+	id := ana.user().ID
+	rows := func(table string) int {
+		return count(t, db, "SELECT count(*) FROM "+pgx.Identifier{table}.Sanitize()+" WHERE user_id = $1", id)
+	}
+	before := map[string]int{}
+	for _, table := range []string{"accounts", "categories", "people", "closings", "sessions"} {
+		before[table] = rows(table)
+	}
+	exec(t, admin, `UPDATE sessions SET created_at = now() - interval '11 minutes'`)
+	ana.want(http.StatusForbidden, "DELETE", "/api/records")
+	if rows("transactions") == 0 {
+		t.Fatal("cleared without a recent login")
+	}
+	exec(t, admin, `UPDATE sessions SET created_at = now()`)
+	ana.want(noContent, "DELETE", "/api/records")
+
+	for _, table := range []string{"transactions", "plans", "shares", "imports", "import_entries"} {
+		if n := rows(table); n != 0 {
+			t.Errorf("%d rows in %s", n, table)
+		}
+	}
+	for table, n := range before {
+		if got := rows(table); got != n || n == 0 {
+			t.Errorf("%s had %d rows and has %d", table, n, got)
+		}
+	}
+	// What was planned goes on from the current cycle, without a history of cycles with nothing.
+	var today string
+	must(t, admin.QueryRow(t.Context(), `SELECT (now() AT TIME ZONE timezone)::date::text FROM users WHERE id = $1`, id).Scan(&today))
+	if past := call[[]store.PastCycle](ana, http.StatusOK, "GET", "/api/cycles/past?today="+today, nil); len(past) != 0 {
+		t.Errorf("%d past cycles", len(past))
+	}
+	now := ana.cycle("today=" + today)
+	if now.Plan == nil || now.Plan.IncomeCents != 480000 || now.Totals.Fixed != 160000 || now.Totals.Occasional != 0 {
+		t.Errorf("the current cycle: %+v %+v", now.Plan, now.Totals)
+	}
+	if n := count(t, db, `SELECT count(*) FROM budgets WHERE user_id = $1`, id); n != 2 {
+		t.Errorf("%d plans, and the one of 2090 should also be there", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM fixed_expenses WHERE id = $1`, ended); n != 0 {
+		t.Error("a fixed expense that ended has no past to explain any more")
+	}
+	if n := count(t, db, `SELECT count(*) FROM fixed_amounts WHERE fixed_id = $1 AND from_cycle = '2090-01-01'`, later); n != 1 {
+		t.Error("a fixed expense that did not start yet changed")
+	}
+
+	// What a slow phone sends again does not come back, and the same file can be imported again.
+	ana.want(http.StatusGone, "POST", "/api/transactions", jsonBody(t, bought))
+	ana.want(http.StatusGone, "POST", "/api/plans", jsonBody(t, plan))
+	ana.importFile(statementFile(t, "card.ofx"))
+	if rows("transactions") == 0 {
+		t.Error("the file was not imported again")
+	}
+	if got := bia.transactions("2026-12-01", "2026-12-31"); len(got) != 1 {
+		t.Errorf("Bia has %d transactions", len(got))
+	}
+	ana.want(noContent, "DELETE", "/api/records")
+	ana.want(noContent, "DELETE", "/api/records") // with nothing to delete
+}
+
 func userTables(t *testing.T, conn *pgx.Conn) []string {
 	t.Helper()
 	rows, err := conn.Query(t.Context(), `SELECT relname::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relname <> 'schema_migrations'`)

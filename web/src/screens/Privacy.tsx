@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { ApiError, type User } from '../api/client'
-import { exportFile, useDeleteUser, useDevices, useEndDevice, useMethods, useSignIn } from '../api/queries'
+import { exportFile, useClearRecords, useDeleteUser, useDevices, useEndDevice, useMethods, useSignIn } from '../api/queries'
 import { Dialog, Problem } from '../components/Dialog'
 import { Failed } from '../components/Failed'
 import type { ToastMessage } from '../components/Toast'
@@ -15,7 +15,7 @@ export function Privacy({ user, now, notify }: Props) {
   const devices = useDevices()
   const end = useEndDevice()
   const [loginAgain, setLoginAgain] = useState<{ then: () => void } | null>(null)
-  const [deleting, setDeleting] = useState(false)
+  const [erasing, setErasing] = useState<keyof typeof erasures | null>(null)
 
   async function download(format: 'json' | 'csv') {
     try {
@@ -60,38 +60,68 @@ export function Privacy({ user, now, notify }: Props) {
         <div className="stack">
           <button className="btn quiet" onClick={() => void download('csv')}>Exportar lançamentos para planilha</button>
           <button className="btn quiet" onClick={() => void download('json')}>Exportar tudo</button>
-          <button className="btn quiet" onClick={() => setDeleting(true)}>Excluir minha conta</button>
+          <button className="btn quiet" onClick={() => setErasing('records')}>{erasures.records.title}</button>
+          <button className="btn quiet" onClick={() => setErasing('user')}>{erasures.user.title}</button>
         </div>
       </section>
-      {deleting && <DeleteUser user={user} close={() => setDeleting(false)} loginAgain={(then) => setLoginAgain({ then })} />}
+      {erasing && <Erase what={erasing} user={user} close={() => setErasing(null)} loginAgain={(then) => setLoginAgain({ then })} notify={notify} />}
       {loginAgain && <LoginAgain close={() => setLoginAgain(null)} done={loginAgain.then} />}
     </>
   )
 }
 
-const word = 'excluir'
+const erasures = {
+  records: {
+    title: 'Limpar lançamentos',
+    word: 'limpar',
+    text: 'Apaga todos os lançamentos, parcelas e importações, o que está nas comandas e os ciclos anteriores.',
+    stays: 'Ficam as contas, as categorias, as pessoas, a renda, o valor a guardar e os gastos fixos.',
+    button: 'Limpar para sempre',
+  },
+  user: {
+    title: 'Excluir minha conta',
+    word: 'excluir',
+    text: 'Apaga todos os lançamentos, contas, comandas e o seu acesso.',
+    stays: '',
+    button: 'Excluir para sempre',
+  },
+}
 
-function DeleteUser({ user, close, loginAgain }: { user: User; close: () => void; loginAgain: (then: () => void) => void }) {
+type EraseProps = { what: keyof typeof erasures; user: User; close: () => void; loginAgain: (then: () => void) => void; notify: Props['notify'] }
+
+/** There is no way back from any of them, so the person types what it does. */
+function Erase({ what, user, close, loginAgain, notify }: EraseProps) {
+  const { title, word, text, stays, button } = erasures[what]
   const [typed, setTyped] = useState('')
   const [missing, setMissing] = useState(false)
-  const remove = useDeleteUser(user.id)
+  const clear = useClearRecords(user.id)
+  const deleteUser = useDeleteUser(user.id)
+  const remove = what === 'user' ? deleteUser : clear
   function submit() {
     const wrong = typed.trim().toLowerCase() !== word
     setMissing(wrong)
     if (wrong || remove.isPending) return
-    remove.mutate(undefined, { onError: (error) => error instanceof ApiError && error.status === 403 && loginAgain(submit) })
+    remove.mutate(undefined, {
+      onSuccess: () => {
+        if (what === 'user') return // the app is already back to the sign-in screen
+        close()
+        notify({ text: 'Lançamentos apagados' })
+      },
+      onError: (error) => error instanceof ApiError && error.status === 403 && loginAgain(submit),
+    })
   }
   const error = remove.error instanceof ApiError && remove.error.status === 403 ? null : remove.error
   return (
-    <Dialog title="Excluir minha conta" busy={remove.isPending} close={close} submit={submit}>
-      <p>Apaga todos os lançamentos, contas, comandas e o seu acesso. Não dá para desfazer. Se quiser guardar uma cópia, exporte antes.</p>
+    <Dialog title={title} busy={remove.isPending} close={close} submit={submit}>
+      <p>{text} Não dá para desfazer. Se quiser guardar uma cópia, exporte antes.</p>
+      {stays && <p>{stays}</p>}
       <p className="soft">As cópias de segurança cifradas ainda guardam os dados por até 90 dias, e depois somem sozinhas.</p>
       <label className="field">
         <span>Para confirmar, digite {word}</span>
         <input data-focus="" autoComplete="off" autoCapitalize="none" value={typed} onChange={(e) => setTyped(e.target.value)} />
       </label>
       {(missing || error) && <Problem text={missing ? `Digite ${word} para confirmar.` : explain(error!)} />}
-      <button className="btn danger" disabled={remove.isPending}>Excluir para sempre</button>
+      <button className="btn danger" disabled={remove.isPending}>{button}</button>
     </Dialog>
   )
 }

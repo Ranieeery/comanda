@@ -13,6 +13,7 @@ func (s *server) controlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.signedIn(s.remove(s.db.EndDevice)))
 	mux.HandleFunc("GET /api/export", s.signedIn(recently(s.export)))
 	mux.HandleFunc("DELETE /api/me", s.signedIn(recently(s.deleteUser)))
+	mux.HandleFunc("DELETE /api/records", s.signedIn(recently(s.clearRecords)))
 }
 
 const recentLogin = 10 * time.Minute
@@ -40,6 +41,14 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, session stor
 		return
 	}
 	s.setCookie(w, sessionCookie, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) clearRecords(w http.ResponseWriter, r *http.Request, session store.Session) {
+	if err := s.db.ClearRecords(r.Context(), session.UserID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

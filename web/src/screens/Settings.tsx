@@ -35,8 +35,10 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
           <li key={item.id}>
             <button className="row" onClick={() => setEditing({ kind, item })}>
               {item.icon && <Tile category={item.icon} />}
-              <span><b>{item.name}</b></span>
-              {item.detail && <span className="soft">{item.detail}</span>}
+              <span>
+                <b>{item.name}</b>
+                {item.detail && <small>{item.detail}</small>}
+              </span>
             </button>
           </li>
         ))}

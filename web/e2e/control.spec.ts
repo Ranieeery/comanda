@@ -282,6 +282,21 @@ test('devices, export and deletion', async ({ page, browser }) => {
   expect(await readFile(await file.path(), 'utf8')).toContain('Feira offline;-12,34;')
   await expect(dialog(page)).toBeHidden()
 
+  // Starting over, without losing what was set up.
+  await page.getByRole('button', { name: 'Limpar lançamentos' }).click()
+  await page.getByLabel('Para confirmar, digite limpar').fill('excluir')
+  await send(page, 'Limpar para sempre')
+  await expect(page.getByRole('alert')).toHaveText('Digite limpar para confirmar.')
+  await page.getByLabel('Para confirmar, digite limpar').fill('limpar')
+  await send(page, 'Limpar para sempre')
+  await expect(page.getByText('Lançamentos apagados')).toBeVisible()
+  await expect(dialog(page)).toBeHidden()
+  await expect(page.getByRole('button', { name: /^Cartão / })).toBeVisible()
+  await open(page, 'Início')
+  await expect(page.getByText('Nada lançado neste ciclo.')).toBeVisible()
+  await expect(page.locator('.slip')).toContainText('Posso gastar') // the income stayed
+  await open(page, 'Ajustes')
+
   await page.getByRole('button', { name: 'Excluir minha conta' }).click()
   await send(page, 'Excluir para sempre')
   await expect(page.getByRole('alert')).toHaveText('Digite excluir para confirmar.')
