@@ -82,7 +82,8 @@ func TestUserDoesNotStayOnThePooledConnection(t *testing.T) {
 	ana := signIn(t, s, "ana")
 	exec(t, connect(t, db.admin), `
 		CREATE OR REPLACE FUNCTION auth_session(p_token_hash bytea, p_lifetime interval)
-		RETURNS TABLE (session_id uuid, session_user_id uuid, session_access bytea, session_created_at timestamptz) LANGUAGE plpgsql AS $$
+		RETURNS TABLE (session_id uuid, session_user_id uuid, session_access bytea, session_created_at timestamptz,
+			session_lock bytea, session_locked boolean) LANGUAGE plpgsql AS $$
 		BEGIN
 			IF app_user_id() IS NOT NULL THEN
 				RAISE EXCEPTION 'the connection still belongs to %', app_user_id();

@@ -1,4 +1,4 @@
-import type { Cycle, Fixed, Plan } from '../api/client'
+import type { Cycle, Fixed } from '../api/client'
 import { monthName, shiftMonth } from './dates'
 import { partNow } from './pending'
 
@@ -7,9 +7,6 @@ export const cycleMonth = (id: string, byCard: boolean) => (byCard ? id : shiftM
 
 /** "na fatura de janeiro" or "em janeiro" */
 export const inCycle = (id: string, byCard: boolean, now: string) => `${byCard ? 'na fatura de' : 'em'} ${monthName(cycleMonth(id, byCard), now)}`
-
-/** The instalment of the cycle, or the next one after it. */
-export const installmentIn = (plan: Plan, cycle: string) => plan.installments.find((i) => i.cycle >= cycle) ?? plan.installments.at(-1)!
 
 type Purchase = { cents: number; shared: number; count: number; current: number; date: string; fixed?: Fixed }
 

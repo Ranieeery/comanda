@@ -19,8 +19,19 @@ const (
 
 type sessionHandler func(http.ResponseWriter, *http.Request, store.Session)
 
-// signedIn only calls next when the request carries a valid session.
+// signedIn only calls next when the request carries a valid session, and its lock is open.
 func (s *server) signedIn(next sessionHandler) http.HandlerFunc {
+	return s.evenLocked(func(w http.ResponseWriter, r *http.Request, session store.Session) {
+		if session.Locked {
+			problem(w, http.StatusLocked, "unlock the app first")
+			return
+		}
+		next(w, r, session)
+	})
+}
+
+// evenLocked is for the little that a locked app may do.
+func (s *server) evenLocked(next sessionHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(s.cookieName(sessionCookie))
 		if err != nil {
@@ -54,7 +65,11 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, session store.Sessio
 		s.fail(w, r, err)
 		return
 	}
-	write(w, http.StatusOK, "application/json", user)
+	write(w, http.StatusOK, "application/json", struct {
+		store.User
+		Lock   []byte `json:"lock"`
+		Locked bool   `json:"locked"`
+	}{user, session.Lock, session.Locked})
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request, session store.Session) {
@@ -78,22 +93,41 @@ func (s *server) localLogin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.startSession(w, r, token)
+	if err := s.startSession(w, r, token); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// startSession also ends the one that the browser had, which it would forget.
-func (s *server) startSession(w http.ResponseWriter, r *http.Request, token string) {
+var errLocked = errors.New("the app is locked by someone else")
+
+// startSession also ends the one that the browser had, which it would forget. The lock of the app
+// goes to the new one.
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, token string) error {
 	if cookie, err := r.Cookie(s.cookieName(sessionCookie)); err == nil {
 		old, err := s.db.Session(r.Context(), cookie.Value)
+		if err == nil && old.Lock != nil {
+			var now store.Session
+			if now, err = s.db.Session(r.Context(), token); err != nil {
+				return err
+			}
+			switch {
+			case now.UserID == old.UserID:
+				err = s.db.MoveLock(r.Context(), old, now)
+			case old.Locked: // it would be a way to end the lock, and then sign in without it
+				return errors.Join(errLocked, s.db.EndSession(r.Context(), now))
+			}
+		}
 		if err == nil {
 			err = s.db.EndSession(r.Context(), old)
 		}
 		if err != nil && !errors.Is(err, store.ErrNoSession) {
-			slog.WarnContext(r.Context(), "the previous session was not ended", "error", err)
+			return err
 		}
 	}
 	s.setCookie(w, sessionCookie, token, int(store.SessionLifetime.Seconds()))
+	return nil
 }
 
 // mayEnter checks a session against the list of emails of today. Without an email, it came from

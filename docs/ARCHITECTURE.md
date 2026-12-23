@@ -176,6 +176,18 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 - O modo local sem Google precisa ser ligado por variável. O app não inicia se ele estiver
   ligado com endereço público, no Cloud Run ou com a porta aberta para a rede.
 
+**Bloqueio do app**
+- Usa WebAuthn. O aparelho guarda a chave privada e assina um desafio que vale uma vez. O app nunca
+  recebe a digital nem o rosto. O pacote `passkey` confere a assinatura com a biblioteca padrão.
+- Quem bloqueia é o servidor: sem o desbloqueio, tudo responde 423, menos o próprio desbloqueio e a
+  identificação do usuário. O app conta 5 minutos e o servidor 7, porque só sabe do uso uma vez
+  por minuto.
+- Sair fica bloqueado, e entrar de novo no mesmo navegador mantém o bloqueio. Sem isso, bastaria o
+  login com Google, que pode não pedir senha num celular já conectado à conta.
+- **O que ele não impede:** quem sabe o código do aparelho entra, e quem apaga os dados do site e
+  entra com o Google também. Sem conexão, só o aparelho confere, e os dados guardados nele não são
+  cifrados.
+
 **Isolamento**
 - Toda consulta filtra por usuário no código, e o PostgreSQL confere de novo com Row-Level
   Security.

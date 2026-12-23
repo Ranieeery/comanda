@@ -1,18 +1,17 @@
+import { base64, bytes } from '../lib/bytes'
+
 /** The notifications of this browser. On iOS they only exist in the installed app. */
 export const canNotify = 'PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window
 
 const registration = () => navigator.serviceWorker.getRegistration()
 
-const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
-const text = (buffer: ArrayBuffer | null) => btoa(String.fromCharCode(...new Uint8Array(buffer ?? new ArrayBuffer())))
-
-const details = (s: PushSubscription) => ({ endpoint: s.endpoint, public_key: text(s.getKey('p256dh')), secret: text(s.getKey('auth')) })
+const details = (s: PushSubscription) => ({ endpoint: s.endpoint, public_key: base64(s.getKey('p256dh')), secret: base64(s.getKey('auth')) })
 
 /** What this browser has for the user of the key. The one of another user is thrown away. */
 export async function subscription(key: string) {
   const found = await (await registration())?.pushManager.getSubscription()
   if (!found) return null
-  if (text(found.options.applicationServerKey) === key) return details(found)
+  if (base64(found.options.applicationServerKey) === key) return details(found)
   await found.unsubscribe()
   return null
 }

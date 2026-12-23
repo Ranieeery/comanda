@@ -279,20 +279,25 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 11 de 12.*Prevista/ })).toBeVisible()
 
   await open(page, 'Parcelas')
-  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, acaba na fatura de março de 2027/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, até março de 2027/ })).toBeVisible()
 
-  // Each invoice opens what is in it, and leads to the rest of its cycle.
-  await page.getByRole('button', { name: /^Parcelas da fatura de março de 2027/ }).click()
-  await expect(dialog(page).getByRole('listitem').filter({ hasText: 'Eletro Exemplo' })).toContainText('Última parcela, 12 de 12')
-  const total = (await dialog(page).getByRole('listitem').last().textContent())!.replace('Total', '')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: `Parcelas da fatura de março de 2027: ${total}` })).toBeFocused()
-  await page.getByRole('button', { name: /^Parcelas da fatura de abril de 2027/ }).click()
-  await expect(dialog(page)).toContainText('Nenhuma parcela nesta fatura.')
-  await page.keyboard.press('Escape')
+  // Choosing another invoice only changes the total and the list.
+  const invoice = page.locator('.invoice')
+  await expect(invoice).toContainText('Fatura de janeiro de 2027')
+  await page.getByRole('button', { name: /^Fatura de março de 2027/ }).click()
+  await expect(invoice).toContainText('Fatura de março de 2027')
+  await expect(page.getByRole('button', { name: /Eletro Exemplo Última parcela, 12 de 12/ })).toBeVisible()
+  await page.getByRole('button', { name: /^Fatura de abril de 2027/ }).click()
+  await expect(page.getByText('Nenhuma parcela nesta fatura.')).toBeVisible()
+  await expect(invoice).toContainText('a menos que no mês anterior')
   await open(page, 'Início')
-  await page.getByRole('button', { name: /^Parcelas da fatura de março de 2027/ }).click()
-  await send(page, 'Ver todos os gastos do ciclo')
+  await page.getByRole('button', { name: /^Fatura de março de 2027/ }).click()
+  await expect(invoice).toContainText('Fatura de março de 2027')
+  await expect(page.locator('.month')).toContainText('25 dez a 24 jan') // the rest of the screen stays
+  await page.getByRole('link', { name: 'Ver todas' }).last().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Parcelas' })).toBeVisible()
+  await expect(invoice).toContainText('Fatura de março de 2027')
+  await page.getByRole('link', { name: 'Ver todos os gastos do ciclo' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Extrato' })).toBeVisible()
   await expect(page.locator('.month')).toContainText('25 jan a 21 fev')
   await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 12 de 12/ })).toBeVisible()
@@ -652,7 +657,7 @@ test('invites to install the app on the phone, once', async ({ page }) => {
 test('an expired session goes back to the sign-in screen', async ({ page }) => {
   await signIn(page)
   await expect(page.getByRole('button', { name: /Mercado Bom Preço/ })).toBeVisible()
-  await page.context().clearCookies()
+  await page.request.post('/api/auth/logout') // from another device
   await nav(page, 'Extrato').click() // reads the transactions again
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
   await expect(page.getByText('Mercado Bom Preço')).toBeHidden()

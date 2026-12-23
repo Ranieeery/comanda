@@ -119,6 +119,66 @@ paths:
       responses:
         "204": { description: "Ended" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/lock:
+    put:
+      operationId: setLock
+      summary: Lock the app in this device after 5 minutes without use. Until it is opened, almost everything answers 423.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential, public_key, client_data, authenticator_data]
+              additionalProperties: false
+              properties:
+                credential: { type: string, format: byte }
+                public_key: { type: string, format: byte, description: "In the SPKI format." }
+                client_data: { type: string, format: byte }
+                authenticator_data: { type: string, format: byte }
+      responses:
+        "204": { description: "On, and open for now" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: endLock
+      responses:
+        "204": { description: "Off, or already was" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/lock/challenge:
+    post:
+      operationId: getLockChallenge
+      summary: What the device has to sign, once and in 5 minutes. Works while locked.
+      responses:
+        "200":
+          description: Random bytes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge]
+                additionalProperties: false
+                properties:
+                  challenge: { type: string, format: byte }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/lock/open:
+    post:
+      operationId: openLock
+      summary: Prove that the person unlocked the device. Works while locked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_data, authenticator_data, signature]
+              additionalProperties: false
+              properties:
+                client_data: { type: string, format: byte }
+                authenticator_data: { type: string, format: byte }
+                signature: { type: string, format: byte }
+      responses:
+        "204": { description: "Open" }
+        default: { $ref: "#/components/responses/Problem" }
   /api/push:
     get:
       operationId: getPush
@@ -792,12 +852,14 @@ components:
 
     User:
       type: object
-      required: [id, name, timezone]
+      required: [id, name, timezone, lock, locked]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         timezone: { type: string, examples: [America/Sao_Paulo] }
+        lock: { type: [string, "null"], format: byte, description: "The credential that opens the app in this device, null without a lock." }
+        locked: { type: boolean, description: "Whether almost everything answers 423 until it is opened." }
 
     Name:
       type: object

@@ -22,6 +22,7 @@ type Props = {
   transaction?: Transaction
   preset?: Preset
   draft?: Pending // recorded without a connection, and still in this device
+  quiet?: boolean // the app is locked: nothing of what was recorded shows, and the purchase waits in this device
   user: string
   now: string
   close: () => void
@@ -51,7 +52,7 @@ function initial(transaction?: Transaction, draft?: Pending) {
   return { ...empty, ...draft.body, amount_cents: draft.body.total_cents }
 }
 
-export function TransactionDialog({ transaction, preset, draft, user, now, close, saved, notify }: Props) {
+export function TransactionDialog({ transaction, preset, draft, quiet, user, now, close, saved, notify }: Props) {
   const accounts = useAccounts().data
   const categories = useCategories().data
   const cycle = useCycle(now).data
@@ -111,17 +112,17 @@ export function TransactionDialog({ transaction, preset, draft, user, now, close
   const category = !categories || categories.some((c) => c.id === chosenCategory) ? chosenCategory : ''
   const count = kind === 'expense' && !transaction ? chosenCount : 1
   const current = Math.min(chosenCurrent, count)
-  const canBeFixed = (kind === 'expense' || kind === 'refund') && count === 1 && !transaction?.installment
+  const canBeFixed = !quiet && (kind === 'expense' || kind === 'refund') && count === 1 && !transaction?.installment
   const fixed = canBeFixed ? cycle?.fixed.find((f) => f.id === chosenFixed) : undefined
   const ended = canBeFixed && !fixed && chosenFixed === transaction?.fixed_id && !!chosenFixed // still the one of this transaction
   const split = onlyKnown(chosenSplit, people)
-  const canShare = kind === 'expense' || kind === 'refund'
+  const canShare = !quiet && (kind === 'expense' || kind === 'refund')
   const shares = canShare ? sharesOf(split, cents) : []
   const hinted = canShare && split.mode === 'mine' ? people?.find((p) => p.id === hint) : undefined
   const from = people?.find((p) => p.id === payer)
   const payerGone = !!people && !from
   const closes = cycle?.cards.find((c) => c.account_id === account)?.closes // another card may be in another cycle
-  const left = !start && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, shared: sharedCents(shares), count, current, date, fixed }) : null
+  const left = !quiet && !start && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, shared: sharedCents(shares), count, current, date, fixed }) : null
 
   async function remember() {
     if (start || !description.trim() || !date) return
@@ -165,7 +166,7 @@ export function TransactionDialog({ transaction, preset, draft, user, now, close
             const version = { ...next, user, refused: isRefused(reason) }
             keep(version, stored.current)
             stored.current = version
-            hold(version.body.id)
+            if (open.current) hold(version.body.id) // the lock of the app may have closed the form
           }
           if (!waits) throw reason
         }
@@ -174,7 +175,7 @@ export function TransactionDialog({ transaction, preset, draft, user, now, close
       if (!open.current) notify({ text: 'O último lançamento pode não ter sido salvo. Confira o extrato.' })
       return // otherwise shown below
     }
-    notify({ text: waits ? 'Sem conexão. Guardado neste aparelho.' : transaction ? 'Alterações salvas' : count > 1 ? 'Compra lançada, com as parcelas futuras' : 'Lançado' })
+    notify({ text: waits ? (quiet ? 'Guardado. Vai ser enviado quando você desbloquear.' : 'Sem conexão. Guardado neste aparelho.') : transaction ? 'Alterações salvas' : count > 1 ? 'Compra lançada, com as parcelas futuras' : 'Lançado' })
     if (!open.current) return
     if (date !== transaction?.date && !waits) saved(date)
     close()
@@ -214,7 +215,7 @@ export function TransactionDialog({ transaction, preset, draft, user, now, close
   }
 
   const each = Math.floor(cents / count)
-  const options = kinds.filter(([value]) => value !== 'repayment' || kind === 'repayment' || !!people?.length)
+  const options = kinds.filter(([value]) => value !== 'repayment' || kind === 'repayment' || (!quiet && !!people?.length))
   return (
     <>
     <Dialog title={start ? 'Editar lançamento' : 'Lançar'} busy={busy} close={close} submit={submit}>

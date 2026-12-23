@@ -7,14 +7,15 @@ import { CheckDialog } from '../components/CheckDialog'
 import { Failed } from '../components/Failed'
 import { NameDialog } from '../components/NameDialog'
 import { Icon } from '../components/icons'
+import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
 import { InstallNote } from '../components/InstallNote'
 import { PendingList } from '../components/PendingList'
 import { PeopleTiles } from '../components/PeopleTiles'
-import { PlanColumns } from '../components/PlanColumns'
 import { Slip } from '../components/Slip'
 import type { ToastMessage } from '../components/Toast'
 import { TransactionList } from '../components/TransactionList'
 import { dayName } from '../lib/dates'
+import { invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
 import { byCategory, spentIn } from '../lib/summary'
 import { type Pending, usePending } from '../offline/outbox'
@@ -24,11 +25,10 @@ export type CycleScreen = {
   picker: ReactNode
   now: string
   edit: (transaction: Transaction | Pending | 'new') => void
-  go: (cycle: string) => void
   notify: (message: ToastMessage) => void
 }
 
-export function Home({ seen, picker, now, edit, go, notify }: CycleScreen) {
+export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const cycle = seen.data
   const transactions = useTransactions(cycle?.id)
   const categories = useCategories()
@@ -36,6 +36,10 @@ export function Home({ seen, picker, now, edit, go, notify }: CycleScreen) {
   const plans = usePlans(cycle)
   const pending = usePending(useMe().data?.id)
   const people = usePeople(now).data?.filter((p) => !p.closed) ?? []
+  const [chosen, setChosen] = useState({ cycle: '', month: '' }) // another cycle starts again from its own invoice
+  const month = chosen.cycle === cycle?.id ? chosen.month : ''
+  const invoices = cycle && plans.data?.length ? invoicesOf(plans.data, cycle).slice(0, 6) : []
+  const invoice = invoices.find((i) => i.id === month) ?? invoices[0]
   const [editing, setEditing] = useState<'plan' | Account | null>(null)
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
   const latest = transactions.data?.filter((t) => !cycle?.current || t.date <= now).slice(0, 6) ?? []
@@ -74,13 +78,14 @@ export function Home({ seen, picker, now, edit, go, notify }: CycleScreen) {
                 <PeopleTiles people={people} now={now} />
               </section>
             )}
-            {plans.data && plans.data.length > 0 && (
+            {invoice && (
               <section className="block">
                 <div className="head">
-                  <h2>Parcelas por {cycle.by_card ? 'fatura' : 'mês'} (R$)</h2>
-                  <a className="link" href="#parcelas">Ver compras</a>
+                  <h2>Parcelas por {cycle.by_card ? 'fatura' : 'mês'}</h2>
+                  <a className="link" href={cycle.to < now ? '#parcelas' : `#parcelas/${invoice.id}`}>Ver todas</a>
                 </div>
-                <PlanColumns plans={plans.data} cycle={cycle} now={now} go={go} />
+                <InvoiceMonths invoices={invoices} chosen={invoice} choose={(month) => setChosen({ cycle: cycle.id, month })} cycle={cycle} now={now} />
+                <InstallmentRows items={invoice.items.slice(0, 3)} cycle={cycle} now={now} open={() => (location.hash = `parcelas/${invoice.id}`)} />
               </section>
             )}
             {slices.length > 0 && (

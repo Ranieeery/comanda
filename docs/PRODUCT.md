@@ -88,7 +88,8 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 - O usuário informa o total e o número de parcelas, e o app cria as futuras.
 - Dá para cadastrar uma compra em andamento, por exemplo "estou na 4/10".
 - Cada compra mostra a data da última parcela e quanto libera por ciclo quando acabar.
-- Tocar em uma fatura do gráfico mostra as compras parceladas dela e leva ao extrato do ciclo.
+- Os meses são um seletor: escolher outra fatura troca o total e a lista na mesma tela, até a última
+  parcela. O total mostra quanto muda em relação ao mês anterior.
 - Estorno e antecipação fazem parte da v1.
 
 ### Gastos fixos
@@ -126,6 +127,15 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - O app lembra a última categoria usada em cada loja e a aplica.
 - Tocar em uma categoria mostra os gastos dela no ciclo. A busca do extrato olha os últimos 12 meses.
 - A pessoa é só sugerida, porque a mesma loja pode ser sua ou de outra pessoa.
+
+### Bloqueio do app
+
+- Opcional, por aparelho. Pede digital, rosto ou o código do aparelho ao abrir o app e depois de 5
+  minutos sem uso.
+- Bloqueado, o app não mostra nenhum número, mas ainda lança compras. Elas esperam no aparelho até
+  o desbloqueio.
+- Quem não consegue desbloquear encerra a sessão por outro aparelho, ou apaga os dados do site e entra
+  de novo.
 
 ### Avisos
 

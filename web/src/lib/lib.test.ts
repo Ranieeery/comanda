@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Cycle, Fixed, Transaction } from '../api/client'
+import type { Cycle, Fixed, Plan, Transaction } from '../api/client'
 import { explainGap } from './check'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
+import { invoicesOf } from './invoices'
 import { amount, money, typedCents } from './money'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
 import { byCategory, matching, noCategory, spentIn } from './summary'
@@ -113,6 +114,19 @@ describe('the invoice of the bank', () => {
     const fare = t('2026-12-25', -500, 'Metrô')
     expect(explain(500, { after: [fare, fare] })).toHaveLength(1)
     expect(explain(-400, { here: [t('2026-12-01', -200, 'Loja')] })).toEqual([expect.stringMatching(/sinal trocado/)])
+  })
+})
+
+describe('instalments by invoice', () => {
+  const cycle = { id: '2027-01' } as Cycle
+  const plan = (cycles: string[], amount_cents: number, shared_cents = 0) =>
+    ({ installments: cycles.map((cycle) => ({ cycle, amount_cents, shared_cents })) }) as Plan
+  it('goes until the last one, with only the part of the user', () => {
+    const got = invoicesOf([plan(['2026-12', '2027-01', '2027-02'], -1000, 400), plan(['2027-01', '2027-08'], -900)], cycle)
+    expect(got.map((i) => i.id)).toEqual(['2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07', '2027-08'])
+    expect(got.map((i) => i.total)).toEqual([1500, 600, 0, 0, 0, 0, 0, 900])
+    expect(got[0]!.items.map((i) => i.own)).toEqual([900, 600])
+    expect(invoicesOf([], cycle)).toHaveLength(6)
   })
 })
 

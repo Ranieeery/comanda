@@ -129,7 +129,7 @@ func TestEveryTableIsExported(t *testing.T) {
 		"users",                  // as "user"
 		"identities", "sessions", // the login
 		"import_entries", "deleted", // only the fingerprints of files, and IDs
-		"push_keys", "push_devices", // only work in the browser that gave them
+		"locks", "push_keys", "push_devices", // only work in the browser that gave them
 	}
 	var all map[string]any
 	must(t, json.NewDecoder(c.do("GET", "/api/export?format=json").Body).Decode(&all))

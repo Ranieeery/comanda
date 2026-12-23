@@ -113,7 +113,14 @@ func (g *googleLogin) callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?login="+outcome, http.StatusSeeOther)
 		return
 	}
-	g.startSession(w, r, token)
+	if err := g.startSession(w, r, token); errors.Is(err, errLocked) {
+		http.Redirect(w, r, "/", http.StatusSeeOther) // back to the lock
+		return
+	} else if err != nil {
+		slog.ErrorContext(r.Context(), "the session did not start", "error", err)
+		http.Redirect(w, r, "/?login=failed", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

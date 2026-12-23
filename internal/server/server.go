@@ -5,7 +5,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 
+	"github.com/Ranieeery/comanda/internal/passkey"
 	"github.com/Ranieeery/comanda/internal/push"
 	"github.com/Ranieeery/comanda/internal/store"
 )
@@ -13,6 +15,7 @@ import (
 type Options struct {
 	Secure     bool // the browser reaches the app over HTTPS
 	LocalLogin bool // see config.Config
+	PublicURL  *url.URL
 	Google     *GoogleLogin
 	Proxy      *Proxy // nil when people reach the service directly
 	Site       fs.FS
@@ -26,10 +29,14 @@ type server struct {
 	access        map[string]bool // who the list of emails lets in
 	logins        loginLimit
 	push          push.Sender
+	site          passkey.Site
 }
 
 func New(db *store.Store, opts Options) http.Handler {
 	s := &server{db: db, secure: opts.Secure, google: opts.Google != nil, local: opts.LocalLogin, push: opts.Push}
+	if opts.PublicURL != nil {
+		s.site = passkey.Site{Origin: opts.PublicURL.Scheme + "://" + opts.PublicURL.Host, Host: opts.PublicURL.Hostname()}
+	}
 	mux := http.NewServeMux()
 	// Cloud Run reserves some paths that end in z, so /healthz is avoided.
 	mux.HandleFunc("GET /ready", s.ready)
@@ -38,9 +45,10 @@ func New(db *store.Store, opts Options) http.Handler {
 	if opts.Google != nil {
 		s.googleRoutes(mux, *opts.Google)
 	}
-	mux.HandleFunc("GET /api/me", s.signedIn(s.me))
+	mux.HandleFunc("GET /api/me", s.evenLocked(s.me))
 	mux.HandleFunc("POST /api/auth/logout", s.signedIn(s.logout))
 	s.controlRoutes(mux)
+	s.lockRoutes(mux)
 	s.ledgerRoutes(mux)
 	s.importRoutes(mux)
 	s.budgetRoutes(mux)

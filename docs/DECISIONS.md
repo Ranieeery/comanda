@@ -127,3 +127,9 @@ pode criar a conta "Dinheiro".
 **Por quê:** o padrão funciona no Android, no iPhone e no computador, sem custo. O Go já traz toda a
 criptografia, e o exemplo oficial da norma está nos testes. O aviso não mostra valores porque
 aparece na tela bloqueada.
+
+### D25. Bloqueio por sessão com WebAuthn, sem trocar o login
+**Descartado:** usar a passkey como login, uma biblioteca de WebAuthn e um código próprio do app.
+**Por quê:** o login com Google já funciona, e o que faltava era proteger o celular já desbloqueado.
+Um código próprio seria mais fraco que o do aparelho. Como a chave só precisa provar que é o mesmo
+aparelho, não há atestado para conferir, e o que sobra cabe em um arquivo.

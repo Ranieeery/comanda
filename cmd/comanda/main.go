@@ -100,7 +100,7 @@ func serve(ctx context.Context) error {
 
 // options has what both serve and notify need.
 func options(cfg config.Config) server.Options {
-	o := server.Options{Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin}
+	o := server.Options{Secure: cfg.PublicURL.Scheme == "https", LocalLogin: cfg.LocalLogin, PublicURL: cfg.PublicURL}
 	if cfg.GoogleClientID != "" {
 		o.Google = &server.GoogleLogin{
 			ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,

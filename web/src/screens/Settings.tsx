@@ -9,6 +9,7 @@ import type { ToastMessage } from '../components/Toast'
 import { money } from '../lib/money'
 import { install, useInstall } from '../offline/install'
 import { clearOutbox, useUnsent } from '../offline/outbox'
+import { LockSetting } from './LockSetting'
 import { Notices } from './Notices'
 import { Privacy } from './Privacy'
 
@@ -75,6 +76,7 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
           </div>
           {list('category', categories.data, categories)}
         </section>
+        <LockSetting user={user} notify={notify} />
         <Notices notify={notify} />
         {way !== 'installed' && (
           <section className="block">

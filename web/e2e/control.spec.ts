@@ -122,6 +122,91 @@ test('notifications', async ({ page, context }) => {
   await expect(on).toBeVisible()
 })
 
+test('the lock of the app', async ({ page, context }) => {
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  })
+  const recognized = (isUserVerified: boolean) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified })
+  await signIn(page)
+  await open(page, 'Ajustes')
+  await page.getByRole('button', { name: 'Ligar bloqueio' }).click()
+  await expect(page.getByRole('button', { name: 'Desligar bloqueio' })).toBeVisible()
+  await page.reload() // still in use
+  await expect(page.getByRole('button', { name: 'Desligar bloqueio' })).toBeVisible()
+
+  // Opening the app again asks who it is, and shows nothing until then.
+  await recognized(false)
+  const again = async () => {
+    await page.evaluate(() => sessionStorage.clear())
+    await page.goto('/?again')
+  }
+  await again()
+  const unlock = page.getByRole('button', { name: 'Desbloquear', exact: true })
+  await unlock.click()
+  await expect(page.getByRole('alert')).toContainText('Não consegui confirmar que é você.')
+  await expect(page.getByText('R$')).toHaveCount(0)
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+
+  // What the service answers when it is locked too.
+  await page.route('**/api/transactions', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 423, contentType: 'application/problem+json', body: '{}' }) : route.continue()))
+  await page.getByRole('button', { name: 'Lançar sem desbloquear' }).click()
+  await page.getByLabel('Valor em reais').pressSequentially('4321')
+  await expect(dialog(page)).not.toContainText('posso gastar')
+  await expect(dialog(page).getByLabel('É um gasto fixo?')).toHaveCount(0)
+  await page.getByLabel('Onde foi').fill('Padaria com o app fechado')
+  await send(page, 'Lançar')
+  await expect(page.getByText('Guardado. Vai ser enviado quando você desbloquear.')).toBeVisible()
+  await expect(page.getByText('Padaria')).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'wait' })
+  await recognized(true)
+  await unlock.click()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await open(page, 'Extrato')
+  await expect(page.getByRole('button', { name: /Padaria com o app fechado/ })).toHaveCount(1)
+  await expect(waiting(page)).toHaveCount(0)
+
+  // When the device recognizes the person, opening the app is enough.
+  await again()
+  await expect(page.getByRole('navigation')).toBeVisible()
+
+  // Without a connection, the device checks it alone.
+  await context.setOffline(true)
+  await again()
+  await expect(page.getByRole('navigation')).toBeVisible()
+  await context.setOffline(false)
+
+  // Time without use locks it too.
+  await page.evaluate(() => sessionStorage.setItem('comanda.open', String(Date.now() - 6 * 60 * 1000)))
+  await recognized(false)
+  await page.keyboard.press('Shift')
+  await expect(unlock).toBeVisible()
+  await recognized(true)
+  await unlock.click()
+  await expect(page.getByRole('navigation')).toBeVisible()
+
+  // The service locked first, with the form open. The purchase is not lost, and goes after unlocking.
+  await recognized(false)
+  await page.route('**/api/transactions', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 423, contentType: 'application/problem+json', body: '{}' }) : route.continue()))
+  await page.getByRole('navigation').getByRole('button', { name: 'Lançar' }).click()
+  await page.getByLabel('Valor em reais').pressSequentially('1111')
+  await page.getByLabel('Onde foi').fill('Banca')
+  await send(page, 'Lançar')
+  await expect(unlock).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
+  await recognized(true)
+  await unlock.click()
+  await open(page, 'Extrato')
+  await expect(page.getByRole('button', { name: /Banca/ })).toHaveCount(1)
+  await expect(waiting(page)).toHaveCount(0)
+  await open(page, 'Ajustes')
+  await page.getByRole('button', { name: 'Desligar bloqueio' }).click()
+  await expect(page.getByRole('button', { name: 'Ligar bloqueio' })).toBeVisible()
+  await again()
+  await expect(page.getByRole('navigation')).toBeVisible()
+})
+
 test('devices, export and deletion', async ({ page, browser }) => {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const other = await phone.newPage()

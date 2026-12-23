@@ -11,10 +11,12 @@ import { Nav, type Screen } from './components/Nav'
 import { Toast, type ToastMessage } from './components/Toast'
 import { type Preset, TransactionDialog } from './components/TransactionDialog'
 import { today } from './lib/dates'
+import { useLocked, watchUse } from './offline/lock'
 import { flush, type Pending, prune, useUnsent } from './offline/outbox'
 import { Budget } from './screens/Budget'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
+import { Locked } from './screens/Locked'
 import { Outflows } from './screens/Outflows'
 import { PastCycles } from './screens/PastCycles'
 import { People } from './screens/People'
@@ -27,9 +29,12 @@ import { TabScreen } from './screens/TabScreen'
 
 export function App() {
   const me = useMe()
+  const locked = useLocked()
   if (me.isPending) return <main aria-busy="true" />
   if (me.data === undefined) return <main><Failed retry={me.refetch} /></main>
-  return me.data ? <SignedIn key={me.data.id} user={me.data} readAt={me.dataUpdatedAt} /> : <SignIn />
+  if (!me.data) return <SignIn />
+  if (me.data.lock && locked) return <Locked user={me.data} />
+  return <SignedIn key={me.data.id} user={me.data} readAt={me.dataUpdatedAt} />
 }
 
 const titles: Record<Screen, string> = {
@@ -53,6 +58,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
   useOutbox(user.id, readAt)
   useNewDay(now)
   usePush()
+  useLock(!!user.lock)
   useEffect(() => { // back from the login that some actions ask for
     const back = sessionStorage.getItem(returnKey)
     sessionStorage.removeItem(returnKey)
@@ -75,7 +81,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
     else setEditing(what)
   }
 
-  const shared = { seen, now, edit, go, picker: <CyclePicker cycle={seen.data} id={cycle} go={go} now={now} /> }
+  const shared = { seen, now, edit, picker: <CyclePicker cycle={seen.data} id={cycle} go={go} now={now} /> }
   return (
     <>
       <Nav screen={screen} add={() => edit('new')} />
@@ -96,7 +102,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
         )}
         {screen === 'comandas' && <People now={now} notify={setToast} />}
         {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
-        {screen === 'parcelas' && <Plans now={now} go={go} notify={setToast} />}
+        {screen === 'parcelas' && <Plans key={id} now={now} month={id} go={go} notify={setToast} />}
         {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
         {screen === 'ajustes' && <Settings user={user} now={now} notify={setToast} />}
       </main>
@@ -148,6 +154,12 @@ function useOutbox(user: string, readAt: number) {
       clearInterval(timer)
     }
   }, [send, waiting, readAt])
+}
+
+/** Asking who this is tells the service that the app is in use. */
+function useLock(on: boolean) {
+  const client = useQueryClient()
+  useEffect(() => (on ? watchUse(() => void client.refetchQueries({ queryKey: ['me'] })) : undefined), [client, on])
 }
 
 /** The cycle and what is late depend on the day. */

@@ -4,20 +4,26 @@ import { ApiError, type Cycle, type Plan } from '../api/client'
 import { useCycle, useDeletePlan, useEndPlan, usePlans } from '../api/queries'
 import { Dialog, Problem } from '../components/Dialog'
 import { Failed } from '../components/Failed'
-import { PlanColumns } from '../components/PlanColumns'
+import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
 import type { ToastMessage } from '../components/Toast'
-import { cycleMonth, inCycle, installmentIn } from '../lib/cycle'
+import { cycleMonth } from '../lib/cycle'
 import { monthName } from '../lib/dates'
+import { invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
 
 type Notify = (message: ToastMessage) => void
 
-export function Plans({ now, go, notify }: { now: string; go: (cycle: string) => void; notify: Notify }) {
+type Props = { now: string; month: string; go: (cycle: string) => void; notify: Notify }
+
+export function Plans({ now, month, go, notify }: Props) {
   const query = useCycle(now)
   const cycle = query.data
   const plans = usePlans(cycle)
   const failed = [query, plans].filter((q) => q.isError && !q.data)
+  const [chosen, setChosen] = useState(month)
   const [editing, setEditing] = useState<Plan | null>(null)
+  const invoices = cycle && plans.data?.length ? invoicesOf(plans.data, cycle) : []
+  const invoice = invoices.find((i) => i.id === chosen) ?? invoices[0]
   return (
     <>
       <header className="top">
@@ -32,36 +38,12 @@ export function Plans({ now, go, notify }: { now: string; go: (cycle: string) =>
             <a className="btn quiet" href="#importar">Importar fatura</a>
           </div>
         )}
-        {cycle && plans.data && plans.data.length > 0 && (
+        {cycle && invoice && (
           <>
-            <p className="lead">{cycle.by_card ? 'Sua parte das compras parceladas em cada fatura, pelo mês em que ela vence, em reais. Toque em uma para ver as compras.' : 'Sua parte das compras parceladas em cada mês, em reais. Toque em um para ver as compras.'}</p>
-            <PlanColumns plans={plans.data} cycle={cycle} now={now} go={go} />
-            <section className="block">
-              <div className="head">
-                <h2>Quando cada compra acaba</h2>
-              </div>
-              <ul className="rows">
-                {plans.data.map((p) => {
-                  const last = p.installments.at(-1)!
-                  return (
-                    <li key={p.id}>
-                      <button className="row" onClick={() => setEditing(p)}>
-                        <span>
-                          <b>{p.description}</b>
-                          <small>
-                            Parcela {installmentIn(p, cycle.id).number} de {p.count}, acaba {inCycle(last.cycle, cycle.by_card, now)}
-                          </small>
-                          {last.shared_cents > 0 && <small>{money(last.shared_cents)} de outras pessoas</small>}
-                        </span>
-                        <span>
-                          {money(-last.amount_cents)}
-                          <small>por {cycle.by_card ? 'fatura' : 'mês'}</small>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+            <InvoiceMonths invoices={invoices} chosen={invoice} choose={setChosen} cycle={cycle} now={now} />
+            <section className="block" aria-label="Compras">
+              <InstallmentRows items={invoice.items} cycle={cycle} now={now} open={(item) => setEditing(item.plan)} />
+              <a className="btn quiet" href="#extrato" onClick={() => go(invoice.id)}>Ver todos os gastos {cycle.by_card ? 'do ciclo' : 'do mês'}</a>
             </section>
           </>
         )}

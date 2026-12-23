@@ -101,11 +101,12 @@ async function clean(removes: Delivery['removes']) {
   }
 }
 
-/** Whether it is worth trying again later: the service did not answer, or not to this session. */
-export const canWait = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status === 401)
+/** Whether it is worth trying again later: the service did not answer, or not to this session, or
+ * the app is locked. */
+export const canWait = (error: unknown) => error instanceof ApiError && [0, 401, 423].includes(error.status)
 
 /** Whether the service will not take it as it is. */
-export const isRefused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 429
+export const isRefused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 423, 429].includes(error.status)
 
 let editing: string | undefined
 /** While the person corrects an entry, it does not go. */

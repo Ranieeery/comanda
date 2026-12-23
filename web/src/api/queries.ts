@@ -1,9 +1,10 @@
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { shiftDay } from '../lib/dates'
 import { withPending } from '../lib/pending'
 import { clearOutbox, deliver, type Delivery, redeliver, useMissing } from '../offline/outbox'
+import { askKey, createKey, lockApp, openApp } from '../offline/lock'
 import { canNotify, subscribe, subscription, unsubscribe } from '../offline/push'
 import { forgetData } from '../offline/saved'
 import { type Account, api, ApiError, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewTransaction, send, type User } from './client'
@@ -23,6 +24,7 @@ export const isConfirmed = (user: string) => confirmed === user
 
 const signedOut = (error: Error) => {
   if (error instanceof ApiError && error.status === 401) forgetUser()
+  if (error instanceof ApiError && error.status === 423) lockApp()
 }
 
 // Data is read again whenever the app comes back to the screen, so that a purchase recorded on
@@ -52,6 +54,7 @@ export const useMe = () =>
           const before = queryClient.getQueryData<User | null>(['me'])
           if (before && before.id !== user.id) forgetTheRest()
           confirmed = user.id
+          if (user.locked) lockApp()
           return user
         },
         (error: unknown) => {
@@ -234,6 +237,45 @@ export const useNotices = () =>
       throw error
     }
     return true
+  })
+
+/** Opens the app with the fingerprint, or what the device has. Without a connection only this
+ * device checks it, and the service asks again later. */
+export function useUnlock(credential: string) {
+  const away = (error: unknown) => {
+    if (!(error instanceof ApiError && (error.status === 0 || error.status >= 500))) throw error
+    return null
+  }
+  // Asked for ahead, because some browsers only show the question right after a touch.
+  const next = useRef<{ at: number; challenge: Promise<string | null> }>(undefined)
+  const prepare = useCallback(() => {
+    const challenge = send(api.POST('/api/lock/challenge')).then((asked) => asked.challenge).catch(away)
+    challenge.catch(() => {}) // told when it is used
+    next.current = { at: Date.now(), challenge }
+    return next.current
+  }, [])
+  useEffect(() => void prepare(), [prepare])
+  return useChange(async () => {
+    const ready = next.current && Date.now() - next.current.at < 4 * 60 * 1000 ? next.current : prepare()
+    next.current = undefined // it works once
+    try {
+      const challenge = await ready.challenge
+      const answer = await askKey(credential, challenge)
+      if (challenge) await send(api.POST('/api/lock/open', { body: answer })).catch(away)
+    } catch (error) {
+      prepare()
+      throw error
+    }
+    openApp()
+  })
+}
+export const useSetLock = (user: User) =>
+  useChange(async (on: boolean) => {
+    if (on) {
+      const { challenge } = await send(api.POST('/api/lock/challenge'))
+      await send(api.PUT('/api/lock', { body: await createKey(challenge, user.name) }))
+      openApp()
+    } else await send(api.DELETE('/api/lock'))
   })
 
 export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: () => send(api.GET('/api/sessions')) })

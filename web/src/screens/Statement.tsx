@@ -10,7 +10,7 @@ import { matching, noCategory } from '../lib/summary'
 import { usePending } from '../offline/outbox'
 import { type CycleScreen, Nothing } from './Home'
 
-type Props = Omit<CycleScreen, 'notify' | 'go'> & { category: string }
+type Props = Omit<CycleScreen, 'notify'> & { category: string }
 
 /** The transactions of a cycle, or of one of its categories, or what was found in the last year. */
 export function Statement({ seen, picker, now, edit, category }: Props) {

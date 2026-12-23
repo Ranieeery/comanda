@@ -80,7 +80,7 @@ daqui, amigos podem ser convidados.
 3. CSV de outros bancos
 4. Open Finance, se for gratuito
 5. Amigos ligados às suas comandas
-6. Login próprio e desbloqueio por biometria
+6. [x] Bloqueio do app por biometria, e depois login próprio
 7. Investimentos
 8. Imposto de renda
 9. Várias moedas

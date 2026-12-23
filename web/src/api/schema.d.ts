@@ -138,6 +138,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Lock the app in this device after 5 minutes without use. Until it is opened, almost everything answers 423. */
+        put: operations["setLock"];
+        post?: never;
+        delete: operations["endLock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lock/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the device has to sign, once and in 5 minutes. Works while locked. */
+        post: operations["getLockChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lock/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prove that the person unlocked the device. Works while locked. */
+        post: operations["openLock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/push": {
         parameters: {
             query?: never;
@@ -601,6 +652,13 @@ export interface components {
             name: string;
             /** @example America/Sao_Paulo */
             timezone: string;
+            /**
+             * Format: byte
+             * @description The credential that opens the app in this device, null without a lock.
+             */
+            lock: string | null;
+            /** @description Whether almost everything answers 423 until it is opened. */
+            locked: boolean;
         };
         Name: {
             name: string;
@@ -1344,6 +1402,114 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setLock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: byte */
+                    credential: string;
+                    /**
+                     * Format: byte
+                     * @description In the SPKI format.
+                     */
+                    public_key: string;
+                    /** Format: byte */
+                    client_data: string;
+                    /** Format: byte */
+                    authenticator_data: string;
+                };
+            };
+        };
+        responses: {
+            /** @description On, and open for now */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    endLock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Off, or already was */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLockChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Random bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: byte */
+                        challenge: string;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    openLock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: byte */
+                    client_data: string;
+                    /** Format: byte */
+                    authenticator_data: string;
+                    /** Format: byte */
+                    signature: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Open */
             204: {
                 headers: {
                     [name: string]: unknown;

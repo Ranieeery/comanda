@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 
@@ -50,11 +51,13 @@ func (c *client) want(status int, method, path string, edit ...func(*http.Reques
 	}
 }
 
+var local = &url.URL{Scheme: "http", Host: "localhost:8090"}
+
 func newClient(t *testing.T) (*client, *store.Store, database) {
 	t.Helper()
 	db := migratedDatabase(t)
 	s := open(t, db.app)
-	return &client{t: t, h: server.New(s, server.Options{LocalLogin: true})}, s, db
+	return &client{t: t, h: server.New(s, server.Options{LocalLogin: true, PublicURL: local})}, s, db
 }
 
 func TestLocalLoginAndLogout(t *testing.T) {

@@ -203,15 +203,19 @@ form .top { margin: 0; }
 @media (max-width: 350px) { .two { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-/* Instalments by month */
-.cols { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; height: 148px; align-items: end; }
-.cols li { height: 100%; }
-.cols button { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; height: 100%; text-align: center; font-size: 14px; border-radius: 6px; }
-.cols button:hover { background: var(--well); }
-.cols i { display: block; margin: 4px 0 6px; border-radius: 4px 4px 0 0; background: light-dark(#b9bcb2, #5b5e61); transition: height .4s; }
-.cols li:first-child button { font-weight: 600; }
-.cols li:first-child i { background: var(--ink); }
-.cols li:not(:first-child) span:last-child { color: var(--soft); }
+/* Instalments by month: the bars choose the invoice */
+.invoice h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.invoice .big-line { font-size: 34px; line-height: 1.2; }
+.invoice small { font-size: .55em; font-weight: 500; }
+.cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(42px, 1fr); gap: 4px; margin: 12px 0 8px; overflow-x: auto; scrollbar-width: thin; }
+.cols button { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; width: 100%; height: 126px; font-size: 14px; color: var(--soft); border-radius: 10px; }
+.cols button:focus-visible { outline-offset: -3px; }
+.cols i { width: min(100%, 44px); border-radius: 8px; background: var(--line); transition: background .2s, height .4s; }
+.cols span:last-child { padding: 2px 8px; border-radius: 10px; transition: background .2s; }
+.cols button:not([aria-pressed=true]):hover i { background: var(--edge); }
+.cols [aria-pressed=true] { color: var(--ink); font-weight: 600; }
+.cols [aria-pressed=true] i { background: var(--ink); }
+.cols [aria-pressed=true] span:last-child { background: var(--ink); color: var(--bg); }
 
 /* Import */
 .lead { margin: 0 0 20px; font-size: 16px; font-weight: 400; }
@@ -242,6 +246,9 @@ summary { min-height: 44px; padding: 10px 0; font-weight: 500; cursor: pointer; 
 .install div { display: flex; align-items: center; gap: 16px; margin-left: auto; }
 .install .btn { width: auto; min-height: 44px; padding: 0 16px; }
 @media (min-width: 960px) { .install { display: none; } }
+
+/* With the lock on, nothing shows in the list of open apps */
+.covered #root { opacity: 0; }
 
 /* Without a connection */
 .offline { margin-bottom: 8px; padding: 10px 14px; border-radius: 12px; background: var(--well); font-size: 14px; }

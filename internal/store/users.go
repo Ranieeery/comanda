@@ -27,6 +27,8 @@ type Session struct {
 	ID, UserID uuid.UUID
 	Access     []byte // see Login
 	CreatedAt  time.Time
+	Lock       []byte // the credential that opens it, nil when there is no lock
+	Locked     bool
 }
 
 // Login says where a session comes from.
@@ -69,8 +71,8 @@ func (s *Store) SignIn(ctx context.Context, provider, subject, name string, logi
 // is unknown or expired.
 func (s *Store) Session(ctx context.Context, token string) (Session, error) {
 	var found Session
-	err := s.pool.QueryRow(ctx, `SELECT session_id, session_user_id, session_access, session_created_at FROM auth_session($1, $2)`,
-		hash(token), SessionLifetime).Scan(&found.ID, &found.UserID, &found.Access, &found.CreatedAt)
+	err := s.pool.QueryRow(ctx, `SELECT session_id, session_user_id, session_access, session_created_at, session_lock, session_locked FROM auth_session($1, $2)`,
+		hash(token), SessionLifetime).Scan(&found.ID, &found.UserID, &found.Access, &found.CreatedAt, &found.Lock, &found.Locked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNoSession
 	}
