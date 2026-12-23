@@ -3,14 +3,12 @@ import { useSyncExternalStore } from 'react'
 /** Only the browsers based on Chromium have it. */
 type InstallEvent = Event & { prompt: () => Promise<unknown> }
 
-const key = 'comanda.install' // when the person closed the invitation, or that they installed it
+const key = 'comanda.invite' // when the person closed the invitation, or that they installed it
 const month = 30 * 24 * 60 * 60 * 1000
-const patience = 5000 // the browser may take a while to offer it
 const phone = navigator as Navigator & { standalone?: boolean } // only on iOS
 const installed = matchMedia('(display-mode: standalone)').matches || !!phone.standalone
 
 let event: InstallEvent | undefined
-let waited = false
 let answer = localStorage.getItem(key)
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
@@ -36,34 +34,38 @@ export function watchInstall() {
     event = undefined
     remember('installed')
   })
-  setTimeout(() => {
-    waited = true
-    changed()
-  }, patience)
 }
 
 /** It comes back after a month. */
 export const closeInvitation = () => remember(String(Date.now()))
 
-export function install() {
+/** Shows the question of the browser. Gives false when there is none to show. */
+export async function install() {
   const offer = event
+  if (!offer) return false
   event = undefined // it works only once
   closeInvitation()
-  void offer?.prompt().catch(() => {})
+  return offer.prompt().then(() => true, () => false)
 }
 
-type Way = 'installed' | 'button' | 'ios' | 'menu'
-const way = (): Way => (installed ? 'installed' : event ? 'button' : phone.standalone === false && phone.maxTouchPoints > 0 ? 'ios' : 'menu')
+/** `soon` is a browser that installs it with a button, but did not offer it, or already has it. */
+type Way = 'installed' | 'button' | 'soon' | 'ios' | 'menu'
+function way(): Way {
+  if (installed) return 'installed'
+  if (event) return 'button'
+  if (phone.standalone === false && phone.maxTouchPoints > 0) return 'ios'
+  return 'onbeforeinstallprompt' in window ? 'soon' : 'menu'
+}
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-/** Without an offer, a phone can still install it by the menu of the browser. */
+/** When the browser has a button, only with it ready: the menu would be a worse answer. */
 const inviting = () => {
   if (installed || answer === 'installed' || Date.now() - Number(answer) < month) return false
-  return !!event || (matchMedia('(pointer: coarse)').matches && (way() === 'ios' || waited))
+  return !!event || (matchMedia('(pointer: coarse)').matches && way() !== 'soon')
 }
 
 /** How the app can be installed here, and whether to invite. */

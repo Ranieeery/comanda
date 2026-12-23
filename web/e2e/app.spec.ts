@@ -650,19 +650,25 @@ test('invites to install the app', async ({ page, browser }) => {
   await expect(page.getByRole('button', { name: 'Instalar', exact: true })).toBeVisible()
 
   // A month later it asks again, and uses the offer of the browser.
-  await page.evaluate(() => localStorage.setItem('comanda.install', String(Date.now() - 31 * 24 * 60 * 60 * 1000)))
+  await page.evaluate(() => localStorage.setItem('comanda.invite', String(Date.now() - 31 * 24 * 60 * 60 * 1000)))
   await page.reload()
   await offer(page)
   await note(page).getByRole('button', { name: 'Instalar' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-asked', 'yes')
   await expect(note(page)).toHaveCount(0)
 
-  // A phone whose browser never offers it gets the steps.
+  // Without the offer there is no card, because the button would not install it.
+  await page.evaluate(() => localStorage.removeItem('comanda.invite'))
+  await page.reload()
+  await expect(slip(page).or(page.getByRole('heading', { level: 1, name: 'Ajustes' }))).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+
+  // A phone whose browser has no such offer gets the steps.
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const phone = await context.newPage()
-  await phone.addInitScript(() => addEventListener('beforeinstallprompt', (event) => event.stopImmediatePropagation(), true))
+  await phone.addInitScript(() => { delete (window as { onbeforeinstallprompt?: unknown }).onbeforeinstallprompt })
   await signIn(phone)
-  await note(phone).getByRole('button', { name: 'Instalar' }).click({ timeout: 10_000 })
+  await note(phone).getByRole('button', { name: 'Instalar' }).click()
   await expect(dialog(phone)).toContainText('Abra o menu do navegador')
   await send(phone, 'Entendi')
   await expect(note(phone)).toHaveCount(0)

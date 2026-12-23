@@ -19,7 +19,7 @@ export function InstallNote() {
             <b>Instalar o Comanda</b>
             <small>Abre direto da tela inicial.</small>
           </p>
-          <button className="btn" onClick={way === 'button' ? install : () => setExplaining(true)}>Instalar</button>
+          <button className="btn" onClick={() => void install().then((asked) => setExplaining(!asked))}>Instalar</button>
           <button className="icon" aria-label="Agora não" onClick={closeInvitation}>
             <Icon name="close" />
           </button>

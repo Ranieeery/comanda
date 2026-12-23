@@ -82,11 +82,12 @@ export function Settings({ user, now, notify }: { user: User; now: string; notif
           <section className="block">
             <div className="head">
               <h2>Instalar o app</h2>
-              {way === 'button' && <button className="link" onClick={install}>Instalar</button>}
+              {way === 'button' && <button className="link" onClick={() => void install()}>Instalar</button>}
             </div>
             <p className="soft">
               {way === 'button' && 'Abre direto da tela inicial, sem a barra do navegador.'}
               {way === 'ios' && iosSteps}
+              {way === 'soon' && 'O botão de instalar aparece aqui quando o navegador libera, depois de um pouco de uso. Se você já instalou, abra pelo ícone.'}
               {way === 'menu' && 'No menu do navegador, procure Instalar app ou Adicionar à tela inicial.'}
             </p>
           </section>
