@@ -2,15 +2,20 @@ package integration
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Ranieeery/comanda/internal/budget"
+	"github.com/Ranieeery/comanda/internal/date"
 	"github.com/Ranieeery/comanda/internal/statement"
 	"github.com/Ranieeery/comanda/internal/store"
 )
@@ -21,6 +26,7 @@ type reviewed struct {
 	From        string     `json:"from"`
 	To          string     `json:"to"`
 	Known       int        `json:"known"`
+	Opening     *int64     `json:"opening_cents"`
 	Items       []fields   `json:"items"`
 }
 
@@ -60,7 +66,7 @@ func (r reviewed) confirm() fields {
 		}
 		items = append(items, chosen)
 	}
-	return fields{"id": uuid.New(), "account_id": r.AccountID, "from": r.From, "to": r.To, "items": items}
+	return fields{"id": uuid.New(), "account_id": r.AccountID, "from": r.From, "to": r.To, "opening_cents": r.Opening, "items": items}
 }
 
 func (r reviewed) item(t *testing.T, description string) fields {
@@ -93,6 +99,92 @@ func everything(t *testing.T, db database) string {
 			'imports', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.user_id, i.id) FROM imports i),
 			'entries', (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.user_id, e.key) FROM import_entries e))::text`).Scan(&all))
 	return all
+}
+
+// openInvoice writes the file of an invoice that opened on the last day 10, whatever today is.
+func openInvoice(balance string, entries ...string) (file string, opened date.Date) {
+	today, _ := date.Parse(time.Now().Format(time.DateOnly))
+	opened = today.Month().Day(10)
+	if today.Before(opened) {
+		opened = opened.AddMonths(-1)
+	}
+	stamp := func(d date.Date) string { return strings.ReplaceAll(d.String(), "-", "") }
+	var list strings.Builder
+	for i, entry := range entries {
+		after, rest, _ := strings.Cut(entry, " ")
+		cents, memo, _ := strings.Cut(rest, " ")
+		days, _ := strconv.Atoi(after)
+		fmt.Fprintf(&list, "<STMTTRN><DTPOSTED>%s<TRNAMT>%s<FITID>o-%d<MEMO>%s</STMTTRN>\n", stamp(opened.AddDays(days)), cents, i, memo)
+	}
+	return fmt.Sprintf("<OFX><CCSTMTRS><CURDEF>BRL<BANKTRANLIST><DTSTART>%s<DTEND>%s\n%s</BANKTRANLIST><LEDGERBAL><BALAMT>%s<DTASOF>%s</LEDGERBAL></CCSTMTRS></OFX>",
+		stamp(opened), stamp(opened.AddMonths(1)), list.String(), balance, stamp(opened.AddMonths(1))), opened
+}
+
+// The bank asked 4.500,01 before, took a refund from it, and one cent was left to pay.
+func TestInvoiceAsTheBankCountsIt(t *testing.T) {
+	t.Parallel()
+	c, _, _ := twoUsers(t)
+	card := c.account("credit_card", "Cartão")
+	file, opened := openInvoice("-770.01", "-1 140.00 Estorno de Loja", "2 4360.00 Pagamento recebido", "3 -1000.00 Mercado", "4 30.00 Estorno de Mercado", "14 200.00 Pagamento recebido")
+	// Close to the end of the invoice, when all of that already happened.
+	day := opened.AddDays(20).String()
+	invoice := func() (store.Cycle, budget.Bill) {
+		t.Helper()
+		cycle := c.cycle("today=" + day)
+		if len(cycle.Cards) != 1 || len(cycle.Invoices) != 1 || cycle.Cards[0].InvoiceCents != cycle.Invoices[0].Cents || cycle.Invoices[0].AccountID != card.ID {
+			t.Fatalf("cards %+v, invoices %+v", cycle.Cards, cycle.Invoices)
+		}
+		return cycle, cycle.Invoices[0]
+	}
+
+	// As the ones imported before the app kept the balance.
+	first := c.review(file, "")
+	if first.Opening == nil || *first.Opening != 450001 {
+		t.Fatalf("the invoice opened with %v", first.Opening)
+	}
+	c.want(http.StatusCreated, "POST", "/api/imports", jsonBody(t, without(first.confirm(), "opening_cents")))
+	if _, got := invoice(); got.Cents != 100000-3000-14000-20000 || got.PaidCents != 20000 || got.CarriedCents != 0 {
+		t.Errorf("without the balance: %+v", got)
+	}
+
+	// The same file has nothing new but the balance.
+	again := c.review(file, "")
+	if again.Known != 5 || len(again.Items) != 0 || again.Opening == nil {
+		t.Fatalf("reviewing again: %+v", again)
+	}
+	c.want(http.StatusUnprocessableEntity, "POST", "/api/imports", jsonBody(t, without(again.confirm(), "opening_cents")))
+	c.want(http.StatusUnprocessableEntity, "POST", "/api/imports", jsonBody(t, with(again.confirm(), "opening_cents", 100000000001)))
+	only := again.confirm()
+	c.want(http.StatusCreated, "POST", "/api/imports", jsonBody(t, only))
+	cycle, got := invoice()
+	if got.Cents != 77001 || got.PaidCents != 20000 || got.CarriedCents != 14001 {
+		t.Errorf("the bank says 770,01: %+v", got)
+	}
+	if cycle.Totals.Occasional != 100000-3000-14000 {
+		t.Errorf("paying the invoice changed the spending: %+v", cycle.Totals)
+	}
+	if last := c.review(file, ""); last.Opening != nil {
+		t.Errorf("the balance is already known, and came again: %d", *last.Opening)
+	}
+	// It stays the same when the cycle is seen after its end.
+	past := c.cycle("today=" + opened.AddMonths(1).AddDays(20).String() + "&id=" + cycle.ID.String())
+	if len(past.Cards) != 0 || len(past.Invoices) != 1 || past.Invoices[0] != got {
+		t.Errorf("seen later: %+v", past.Invoices)
+	}
+	if next := c.cycle("today=" + day + "&id=" + cycle.ID.Add(1).String()); len(next.Invoices) != 0 {
+		t.Errorf("an invoice that did not open yet: %+v", next.Invoices)
+	}
+	c.want(noContent, "DELETE", "/api/imports/"+only["id"].(uuid.UUID).String())
+	if _, got := invoice(); got.CarriedCents != 0 {
+		t.Errorf("the balance outlived its import: %+v", got)
+	}
+
+	// The balance of an invoice that closed may mean something else.
+	closed := statementFile(t, "card.ofx")
+	closed = strings.NewReplacer("DTSTART>2026", "DTSTART>2025", "DTEND>2026", "DTEND>2025").Replace(closed)
+	if got := c.review(closed, ""); got.Opening != nil {
+		t.Errorf("a closed invoice opened with %d", *got.Opening)
+	}
 }
 
 func TestImportTwiceChangesNothing(t *testing.T) {
@@ -323,7 +415,7 @@ func TestInvalidImports(t *testing.T) {
 	only := func(changed fields) fields { return with(valid, "items", []fields{changed}) }
 
 	for name, body := range map[string]fields{
-		"no items": with(valid, "items", []fields{}), "repeated key": with(valid, "items", []fields{item, item}),
+		"no items": with(without(valid, "opening_cents"), "items", []fields{}), "repeated key": with(valid, "items", []fields{item, item}),
 		"no key": only(without(item, "key")), "no action": only(without(item, "action")), "link to nothing": only(with(item, "action", "link")),
 		"no amount": only(with(item, "amount_cents", 0)), "wrong kind": only(with(item, "kind", "income")),
 		"instalment past the end":    only(with(item, "installment", fields{"number": 4, "count": 3})),

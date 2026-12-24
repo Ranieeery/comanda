@@ -34,6 +34,19 @@ type Statement struct {
 	AccountKind string
 	From, To    date.Date
 	Items       []Item
+	Balance     *int64 // at the end, negative when the user owes. nil when the file does not say it.
+}
+
+// Opening is what was owed before the first entry: the balance of the bank already has all of them.
+func (s Statement) Opening() *int64 {
+	if s.Balance == nil {
+		return nil
+	}
+	owed := -*s.Balance
+	for _, item := range s.Items {
+		owed += item.AmountCents
+	}
+	return &owed
 }
 
 // Item is one entry of a statement.
@@ -62,7 +75,7 @@ func Parse(file []byte) (Statement, error) {
 		return s, ErrUnreadable
 	}
 	accounts, seen := 0, map[string]int{}
-	entry := map[string]string(nil)
+	entry, ledger := map[string]string(nil), false
 	var problem error
 	fail := func(what string) { problem = errors.Join(problem, fmt.Errorf("%w: %s", ErrUnreadable, what)) }
 
@@ -100,6 +113,12 @@ func Parse(file []byte) (Statement, error) {
 				s.From = day
 			} else {
 				s.To = day
+			}
+		case "LEDGERBAL", "/LEDGERBAL":
+			ledger = tag == "LEDGERBAL"
+		case "BALAMT":
+			if cents, err := parseCents(value); err == nil && ledger {
+				s.Balance = &cents // the import works without it
 			}
 		case "STMTTRN":
 			entry = map[string]string{}

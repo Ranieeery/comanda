@@ -47,7 +47,7 @@ export function CheckDialog({ cycle, account, cents, now, close }: Props) {
               <Failed retry={() => failed.forEach((q) => void q.refetch())} />
             ) : (
               !looking && <p className="soft">
-                Nenhum lançamento sozinho explica essa diferença. Importe a fatura deste cartão: o app reconhece o que já está lançado e mostra o que falta.
+                Nenhum lançamento sozinho explica essa diferença. Importe a fatura deste cartão: o app reconhece o que já está lançado, mostra o que falta e vê quanto veio da fatura anterior.
               </p>
             )}
             {waiting > 0 && <p className="soft">A soma do Comanda inclui {waiting === 1 ? 'uma compra' : `${waiting} compras`} que ainda espera{waiting > 1 && 'm'} conexão.</p>}

@@ -158,13 +158,13 @@ func TestCardLimit(t *testing.T) {
 			all = append(all, payment)
 		}
 		card := Card{AccountID: id, LimitCents: &limit}
-		card.Use(all, nubank, day(c.today))
+		card.Use(all, nubank, nil, day(c.today))
 		if card.ClosedCents != c.previous || card.InvoiceCents != 20000 || card.FutureCents != 2*18900 || *card.FreeCents != limit-c.previous-20000-2*18900 || card.Closes != day("2027-01-25") || card.Due != day("2027-02-01") {
 			t.Errorf("%s: %+v, free %d", name, card, *card.FreeCents)
 		}
 	}
 	card := Card{AccountID: id}
-	if card.Use(entries, nubank, day("2026-12-28")); card.FreeCents != nil {
+	if card.Use(entries, nubank, nil, day("2026-12-28")); card.FreeCents != nil {
 		t.Error("a free limit without knowing the limit")
 	}
 }
@@ -180,7 +180,7 @@ func TestOutflows(t *testing.T) {
 	entries = append(entries, course)
 
 	card := Card{AccountID: cardID, Name: "Cartão"}
-	card.Use(entries, nubank, today)
+	card.Use(entries, nubank, nil, today)
 	list := []Fixed{
 		{ID: uuid.New(), Name: "Aluguel", AmountCents: 150000, Day: 5, AccountID: &bank},
 		{ID: uuid.New(), Name: "Luz", AmountCents: 20000, Day: 10, AccountID: &bank, Estimated: true},

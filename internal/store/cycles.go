@@ -33,6 +33,7 @@ type Cycle struct {
 	Left     int64            `json:"left_cents"`
 	Fixed    []budget.Fixed   `json:"fixed"`
 	Cards    []budget.Card    `json:"cards"`
+	Invoices []budget.Bill    `json:"invoices"`
 	Outflows []budget.Outflow `json:"outflows"`
 }
 
@@ -56,6 +57,7 @@ type snapshot struct {
 	fixed     []budget.Fixed
 	amounts   map[uuid.UUID][]since[int64]
 	entries   []budget.Entry
+	openings  map[uuid.UUID]map[date.Month]int64 // what was owed when each invoice opened, by card
 }
 
 // since is a value that counts from a cycle on.
@@ -168,6 +170,24 @@ func load(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from func(*snapshot)
 		return nil, err
 	}
 
+	n.openings = map[uuid.UUID]map[date.Month]int64{}
+	rows, err = tx.Query(ctx, `
+		SELECT account_id, date_to, opening_cents FROM imports WHERE user_id = $1 AND opening_cents IS NOT NULL ORDER BY created_at, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	var card uuid.UUID
+	var to date.Date
+	if _, err = pgx.ForEachRow(rows, []any{&card, &to, &cents}, func() error {
+		if n.openings[card] == nil {
+			n.openings[card] = map[date.Month]int64{}
+		}
+		n.openings[card][n.calendarOf(card).Of(to.AddDays(-1))] = cents // the last one is right
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
 	first := from(&n)
 	rows, err = tx.Query(ctx, `
 		SELECT cycle, date, amount_cents, kind, account_id, description, plan_id IS NOT NULL, expected, fixed_id,
@@ -213,10 +233,15 @@ func (s *Store) Cycle(ctx context.Context, userID uuid.UUID, today date.Date, id
 		}
 		c.From, c.To, c.Closes = n.main.From(c.ID), n.main.To(c.ID), n.main.Closes(c.ID)
 		c.Current, c.ByCard = c.ID == current, n.main.DueDay != 0
-		c.Cards, c.Outflows = []budget.Card{}, []budget.Outflow{}
+		c.Cards, c.Invoices, c.Outflows = []budget.Card{}, []budget.Bill{}, []budget.Outflow{}
 		c.Totals, c.Fixed = n.sum(c.ID)
 		if plan, ok := at(n.plans, c.ID); ok {
 			c.Plan, c.Left = &plan, plan.Left(c.Totals)
+		}
+		for _, a := range n.accounts {
+			if a.Kind == statement.CreditCard && !current.Before(c.ID) {
+				c.Invoices = append(c.Invoices, budget.BillOf(n.entries, a.ID, n.calendarOf(a.ID), c.ID, n.openings[a.ID], today))
+			}
 		}
 		if !c.Current {
 			return nil
@@ -227,7 +252,7 @@ func (s *Store) Cycle(ctx context.Context, userID uuid.UUID, today date.Date, id
 				continue
 			}
 			card := budget.Card{AccountID: a.ID, Name: a.Name, LimitCents: a.LimitCents}
-			card.Use(n.entries, n.calendarOf(a.ID), today)
+			card.Use(n.entries, n.calendarOf(a.ID), n.openings[a.ID], today)
 			c.Cards = append(c.Cards, card)
 			if _, ok := n.calendars[a.ID]; !ok {
 				n.calendars[a.ID] = n.main

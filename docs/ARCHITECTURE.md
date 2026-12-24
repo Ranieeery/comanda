@@ -71,6 +71,7 @@ Observado em arquivos reais de dezembro de 2026:
 | Uma compra da véspera da abertura pode vir na fatura | Vale a fatura em que o banco a pôs, não a data |
 | Parcelas de ciclos anteriores vêm com a data de abertura do ciclo | A data não serve para conciliar parcelas |
 | O pagamento da fatura aparece na conta e no cartão | Cada lado é marcado como transferência, e nenhum conta como gasto |
+| O saldo da fatura aberta conta tudo desde antes dela: pagamentos, estornos e o que ficou da anterior | Saldo menos lançamentos dá quanto se devia na abertura, e o total bate com o do banco |
 | O Pix traz nome, CPF parcial ou CNPJ, banco, agência e conta | O texto é limpo antes de gravar, e só o nome fica |
 | A razão social de um MEI costuma terminar com o CPF inteiro | Números longos saem de qualquer lugar do texto |
 | O arquivo do cartão declara `USASCII`/`1252`, mas o conteúdo é UTF-8 | A codificação declarada não é confiável |

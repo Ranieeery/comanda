@@ -18,13 +18,17 @@ export function CardLimit({ cycle, account, transactions, several, now, link, no
   const [editing, setEditing] = useState(false)
   const card = cycle.cards.find((c) => c.account_id === account.id)
   const { cents, shared } = spentIn(transactions, [account])
-  const invoice = card?.invoice_cents ?? cents
+  const bill = cycle.invoices.find((i) => i.account_id === account.id)
+  const invoice = card?.invoice_cents ?? bill?.cents ?? cents
   const free = card && account.due_day ? card.free_cents : null
   const parts: Part[] = [
     {
       id: 'invoice', name: cycle.current ? 'Fatura até agora' : cycle.to < now ? 'Fatura' : 'Fatura prevista', cents: invoice,
       note: [
         card && account.due_day && `Fecha em ${dayName(card.closes, now)} e vence em ${dayName(card.due, now)}.`,
+        // The entries of the statement alone do not add up to it.
+        !!bill?.paid_cents && `Já sem ${money(bill.paid_cents)} que você pagou adiantado.`,
+        !!bill?.carried_cents && (bill.carried_cents > 0 ? `Com ${money(bill.carried_cents)} do acerto da fatura anterior.` : `Já sem ${money(-bill.carried_cents)} que sobraram da fatura anterior.`),
         shared > 0 && `Inclui ${money(shared)} de outras pessoas.`,
       ].filter(Boolean).join(' '),
     },

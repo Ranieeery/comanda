@@ -44,6 +44,12 @@ func TestCard(t *testing.T) {
 	if s.AccountKind != CreditCard || s.From != day("2026-11-24") || s.To != day("2026-12-25") {
 		t.Errorf("read %+v", s)
 	}
+	if opening := s.Opening(); opening == nil || *opening != 250000 { // which is what was paid of the invoice before
+		t.Errorf("the invoice opened with %v", opening)
+	}
+	if s := parse(t, []byte(strings.Replace(string(load(t, "card.ofx")), "<BALAMT>-637.64</BALAMT>", "<BALAMT></BALAMT>", 1))); s.Opening() != nil || len(s.Items) == 0 {
+		t.Error("without a balance the file still imports, and says nothing of the invoice before")
+	}
 	for i, want := range []Item{
 		{Date: day("2026-12-22"), AmountCents: 12000, Kind: Refund, Description: `Estorno de "LOJA EXEMPLO" (Loja Exemplo)`},
 		{Date: day("2026-12-20"), AmountCents: -8990, Kind: Expense, Description: "Padaria Exemplo"},
@@ -51,7 +57,7 @@ func TestCard(t *testing.T) {
 		{Date: day("2026-12-18"), AmountCents: -875, Kind: Expense, Description: "IOF de compra internacional"},
 		{Date: day("2026-12-15"), AmountCents: -3500, Kind: Expense, Description: "Café & Prosa"},
 		{Date: day("2026-12-15"), AmountCents: -3500, Kind: Expense, Description: "Café & Prosa"},
-		{Date: day("2026-12-10"), AmountCents: 250000, Kind: Transfer, Description: "Pagamento recebido"},
+		{Date: day("2026-12-01"), AmountCents: 250000, Kind: Transfer, Description: "Pagamento recebido"},
 		{Date: day("2026-12-05"), AmountCents: -9999, Kind: Expense, Description: "Loja Exemplo", Installment: &Installment{1, 3}},
 		{Date: day("2026-11-25"), AmountCents: -18900, Kind: Expense, Description: "Eletro Exemplo", Installment: &Installment{10, 12}},
 		{Date: day("2026-11-24"), AmountCents: -5000, Kind: Expense, Description: "99"},

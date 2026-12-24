@@ -308,6 +308,23 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   await page.goto('/#importar')
   await choose(page, 'card')
   await expect(page.getByText('Os 10 lançamentos deste arquivo já foram importados.')).toBeVisible()
+
+  // One that was imported before the app kept the balance of the bank.
+  let sent: { items: unknown[]; opening_cents: number } | undefined
+  await page.route('**/api/imports/review*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), opening_cents: 250_000 } })
+  })
+  await page.route('**/api/imports', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    sent = route.request().postDataJSON()
+    await route.fulfill({ status: 201, json: { id: crypto.randomUUID() } })
+  })
+  await page.getByRole('button', { name: 'Escolher outro arquivo' }).click()
+  await choose(page, 'card')
+  await page.getByRole('button', { name: 'Guardar saldo' }).click()
+  await expect(page.getByText('Importação concluída')).toBeVisible()
+  expect(sent).toMatchObject({ items: [], opening_cents: 250_000 })
 })
 
 test('imports an account that does not exist yet, and undoes it', async ({ page }) => {
@@ -433,6 +450,22 @@ test('compares the invoice with the one of the bank', async ({ page }) => {
   await expect(dialog(page).getByRole('status')).toContainText('Ceia, de 25 de dezembro, tem esse valor e está na fatura seguinte.')
   await page.request.delete(`/api/transactions/${id}`)
   await page.request.delete(`/api/transactions/${more.id}`)
+})
+
+test('a payment in advance leaves the invoice', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const card = (await (await page.request.get('/api/accounts')).json()).find((a: { kind: string }) => a.kind === 'credit_card')
+  const number = cardOf(page).locator('.num')
+  const slipBefore = await slipCents(page)
+  const before = centsOf(await number.innerText())
+  const id = crypto.randomUUID()
+  await page.request.post('/api/transactions', { data: { id, account_id: card.id, date: '2026-12-21', amount_cents: 20000, kind: 'transfer', description: 'Pagamento recebido' } })
+  await page.reload()
+  await expect(cardOf(page)).toContainText('Já sem R$ 200,00 que você pagou adiantado.')
+  await expect.poll(async () => centsOf(await number.innerText())).toBe(before - 20000)
+  expect(await slipCents(page)).toBe(slipBefore) // paying is not spending
+  await page.request.delete(`/api/transactions/${id}`)
 })
 
 test('hides the values, and remembers it', async ({ page }) => {

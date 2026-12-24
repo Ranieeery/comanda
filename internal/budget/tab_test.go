@@ -86,7 +86,7 @@ func TestSharedExpenses(t *testing.T) {
 		t.Errorf("%+v", totals)
 	}
 	c := Card{AccountID: card, LimitCents: new(int64(100000))}
-	if c.Use(entries, Calendar{DueDay: 1}, day("2026-12-20")); c.InvoiceCents != 8000 || *c.FreeCents != 92000 {
+	if c.Use(entries, Calendar{DueDay: 1}, nil, day("2026-12-20")); c.InvoiceCents != 8000 || *c.FreeCents != 92000 {
 		t.Errorf("%+v", c)
 	}
 }

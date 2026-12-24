@@ -34,6 +34,7 @@ type review struct {
 	To          date.Date    `json:"to"`
 	Known       int          `json:"known"` // entries of the file left out, because they were imported before
 	Items       []reviewItem `json:"items"`
+	Opening     *int64       `json:"opening_cents"`
 }
 
 type reviewItem struct {
@@ -112,6 +113,7 @@ func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session st
 		s.fail(w, r, err)
 		return
 	}
+	out.Opening = background.Opening
 	var fresh []statement.Item
 	for _, item := range file.Items {
 		if !background.Known[item.Key] {
@@ -170,8 +172,11 @@ func (s *server) createImport(w http.ResponseWriter, r *http.Request, session st
 	bad.required("account_id", in.AccountID)
 	bad.day("from", in.From)
 	bad.day("to", in.To)
-	if len(in.Items) == 0 || len(in.Items) > maxImportItems {
-		bad["items"] = "must have from 1 to 2000 entries"
+	if (len(in.Items) == 0 && in.Opening == nil) || len(in.Items) > maxImportItems {
+		bad["items"] = "must have from 1 to 2000 entries, or none with opening_cents"
+	}
+	if in.Opening != nil && max(*in.Opening, -*in.Opening) > maxAmountCents {
+		bad["opening_cents"] = "is too large"
 	}
 	seen, linked := map[string]bool{}, map[uuid.UUID]bool{}
 	for i := range in.Items {

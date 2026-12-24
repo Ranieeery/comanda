@@ -37,6 +37,7 @@ type ImportInput struct {
 	From      date.Date    `json:"from"`
 	To        date.Date    `json:"to"`
 	Items     []ImportItem `json:"items"`
+	Opening   *int64       `json:"opening_cents"` // see Background
 }
 
 type ImportItem struct {
@@ -62,6 +63,7 @@ type Background struct {
 	Fixed      map[string]uuid.UUID         // the fixed expense that each entry seems to pay, by key
 	People     map[string]uuid.UUID         // who each entry seems to be of, or from, by key
 	Shares     map[uuid.UUID][]budget.Share // of each recorded transaction
+	Opening    *int64                       // what was owed when the open invoice started, if it is news
 }
 
 func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, file statement.Statement) (Background, error) {
@@ -115,6 +117,9 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 			return err
 		}
 
+		if b.Opening, err = newOpening(ctx, tx, userID, accountID, file); err != nil {
+			return err
+		}
 		g, err := newGuesser(ctx, tx, userID, from, stores)
 		if err != nil {
 			return err
@@ -153,6 +158,25 @@ func (s *Store) Background(ctx context.Context, userID, accountID uuid.UUID, fil
 	return b, err
 }
 
+// newOpening only trusts the invoice that is still open: what the balance of a closed one means
+// after it was paid is not known.
+func newOpening(ctx context.Context, tx pgx.Tx, userID, accountID uuid.UUID, file statement.Statement) (*int64, error) {
+	opening := file.Opening()
+	if _, isInvoice := budget.Invoice(file.From, file.To); opening == nil || file.AccountKind != statement.CreditCard || !isInvoice {
+		return nil, nil
+	}
+	var news bool
+	err := tx.QueryRow(ctx, `
+		SELECT (now() AT TIME ZONE timezone)::date < $4 AND $5 IS DISTINCT FROM (
+			SELECT opening_cents FROM imports WHERE user_id = $1 AND account_id = $2 AND date_from = $3 AND date_to = $4 AND opening_cents IS NOT NULL
+			ORDER BY created_at DESC, id DESC LIMIT 1)
+		FROM users WHERE id = $1`, userID, accountID, file.From, file.To, *opening).Scan(&news)
+	if err != nil || !news {
+		return nil, err
+	}
+	return opening, nil
+}
+
 // Import records a reviewed statement, all of it or nothing. Sending it again does nothing.
 func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (created bool, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
@@ -160,8 +184,8 @@ func (s *Store) Import(ctx context.Context, userID uuid.UUID, in ImportInput) (c
 			return err
 		}
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO imports (user_id, id, account_id, date_from, date_to) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (user_id, id) DO NOTHING`, userID, in.ID, in.AccountID, in.From, in.To)
+			INSERT INTO imports (user_id, id, account_id, date_from, date_to, opening_cents) VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (user_id, id) DO NOTHING`, userID, in.ID, in.AccountID, in.From, in.To, in.Opening)
 		if err != nil {
 			return err
 		}

@@ -883,6 +883,11 @@ export interface components {
             to: string;
             /** @description Entries left out because they were imported before. */
             known: number;
+            /**
+             * Format: int64
+             * @description What was owed when the open invoice started, by the balance of the bank. null when the file does not tell it, or when it is already recorded.
+             */
+            opening_cents: number | null;
             items: components["schemas"]["ReviewItem"][];
         };
         ReviewItem: {
@@ -934,6 +939,12 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
+            /**
+             * Format: int64
+             * @description From the review.
+             */
+            opening_cents?: number | null;
+            /** @description Can only be empty when there is an `opening_cents` to record. */
             items: {
                 key: string;
                 /**
@@ -1133,6 +1144,23 @@ export interface components {
             /** Format: date */
             due: string;
         };
+        /** @description What the card asks, with the arithmetic of the bank. */
+        Invoice: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: int64 */
+            cents: number;
+            /**
+             * Format: int64
+             * @description Paid before it closed, and already out of `cents`.
+             */
+            paid_cents: number;
+            /**
+             * Format: int64
+             * @description Left from the invoice before, and already in `cents`. Negative when it was overpaid.
+             */
+            carried_cents: number;
+        };
         Outflow: {
             /**
              * Format: date
@@ -1173,6 +1201,8 @@ export interface components {
             fixed: components["schemas"]["Fixed"][];
             /** @description Only in the current cycle. */
             cards: components["schemas"]["Card"][];
+            /** @description Of each card, in the current cycle and in the ones before. */
+            invoices: components["schemas"]["Invoice"][];
             /** @description What will leave the bank accounts until the end of the next cycle. Only in the current one. */
             outflows: components["schemas"]["Outflow"][];
         };

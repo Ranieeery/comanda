@@ -68,7 +68,7 @@ daqui, amigos podem ser convidados.
 
 | Ponto | Como resolver | Até |
 | --- | --- | --- |
-| A soma dos lançamentos da fatura aberta não bate com o saldo do OFX | Comparar com a fatura fechada | Fim do ciclo |
+| O que é o saldo do OFX numa fatura já fechada? O app só usa o da aberta | Comparar com a fatura fechada | Fim do ciclo |
 | O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Fim do ciclo seguinte |
 | A compra do dia do fechamento cai mesmo na fatura seguinte? O app assume que sim | Conferir na fatura fechada | Fim do ciclo |
 | O MCP do Nubank aceita um app próprio, e traz fatura e parcelas? | Testar quando o acesso for liberado | Sem data |

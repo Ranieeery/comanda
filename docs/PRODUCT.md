@@ -80,8 +80,22 @@ desconta dele. Exemplo, com R$ 700 para gastar e R$ 500 a guardar:
 - Tudo o que está no cartão ocupa o limite, inclusive parcelas futuras e compras de outras
   pessoas.
 - Uma fatura fechada ocupa o limite até o vencimento. Depois dele, o app a considera paga.
-  Um pagamento feito antes do fechamento não é descontado.
 - Para uma compra no crédito, vale o menor entre "posso gastar" e "limite livre".
+
+### Total da fatura
+
+O app soma como o banco, para o total ser o mesmo:
+
+```
+compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
+```
+
+- Um pagamento feito até 3 dias depois do vencimento é da fatura anterior. Os seguintes são adiantados e
+  abatem a fatura aberta. Os 3 dias existem porque o vencimento pode cair em fim de semana ou feriado.
+- O que veio da fatura anterior sai do saldo que o banco escreve no OFX da fatura aberta: um estorno
+  que ela recebeu depois de fechar, centavos que faltaram ou um valor pago a mais.
+- Sem importar a fatura aberta, o app não tem esse saldo e considera a anterior paga.
+- Nada disso muda o "posso gastar", porque pagar a fatura não é gasto.
 
 ### Conferir a fatura
 

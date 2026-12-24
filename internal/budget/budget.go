@@ -146,30 +146,22 @@ type Card struct {
 // Use computes the open invoice and the free limit. Everything on the card takes the limit,
 // including future instalments. An invoice counts as paid when its due date has passed, since
 // the payment may not have been recorded.
-func (card *Card) Use(entries []Entry, calendar Calendar, today date.Date) {
+func (card *Card) Use(entries []Entry, calendar Calendar, opening map[date.Month]int64, today date.Date) {
 	open := calendar.Of(today)
-	var closed, paid int64
-	card.InvoiceCents, card.ClosedCents, card.FutureCents = 0, 0, 0
+	card.FutureCents = 0
 	for _, e := range entries {
-		if e.AccountID != card.AccountID {
-			continue
-		}
-		switch {
-		case e.settles():
-			if e.Cycle == open {
-				paid += max(e.AmountCents, 0)
-			}
-		case e.Cycle == open:
-			card.InvoiceCents -= e.AmountCents
-		case e.Cycle == open.Add(-1):
-			closed -= e.AmountCents
-		case open.Before(e.Cycle):
+		if e.AccountID == card.AccountID && open.Before(e.Cycle) && !e.settles() {
 			card.FutureCents -= e.AmountCents
 		}
 	}
+	invoice, before := settle(entries, card.AccountID, calendar, open, told(opening, open), today)
+	if told(opening, open) == nil {
+		before += BillOf(entries, card.AccountID, calendar, open.Add(-1), opening, today).Cents
+	}
+	card.InvoiceCents, card.ClosedCents = invoice.Cents, 0
 	card.Closes, card.Due = calendar.Closes(open), calendar.Due(open)
 	if !calendar.Due(open.Add(-1)).Before(today) {
-		card.ClosedCents = max(closed-paid, 0)
+		card.ClosedCents = max(before, 0)
 	}
 	if card.LimitCents != nil {
 		card.FreeCents = new(*card.LimitCents - card.ClosedCents - card.InvoiceCents - card.FutureCents)

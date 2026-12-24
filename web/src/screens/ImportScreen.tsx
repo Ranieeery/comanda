@@ -181,7 +181,7 @@ function ReviewList({ review, now, notify, done, again }: ReviewProps) {
     const content = JSON.stringify(items)
     if (id.current?.content !== content) id.current = { content, id: crypto.randomUUID() }
     save.mutate(
-      { id: id.current.id, account_id: review.account_id!, from: review.from, to: review.to, items },
+      { id: id.current.id, account_id: review.account_id!, from: review.from, to: review.to, opening_cents: review.opening_cents, items },
       {
         onSuccess: () => {
           notify({ text: 'Importação concluída' })
@@ -195,6 +195,16 @@ function ReviewList({ review, now, notify, done, again }: ReviewProps) {
   const row = (item: ReviewItem) => (
     <Row key={item.key} item={item} now={now} decision={decisions[item.key] ?? {}} choice={chosen(item)} categories={categories} fixed={fixed} people={people} shares={sharesIn(item)} hinted={hint(item)} share={canShare(item) ? () => setSharing(item) : undefined} decide={(change) => decide(item.key, change)} />
   )
+  if (!review.items.length && review.opening_cents !== null) {
+    return (
+      <div className="empty">
+        <p>Os lançamentos deste arquivo já foram importados. Falta guardar o saldo do banco, para a fatura daqui bater com a dele.</p>
+        {save.error && <Problem text="Não consegui guardar. Tente de novo." />}
+        <button className="btn" disabled={save.isPending} onClick={submit}>Guardar saldo</button>
+        <button className="btn quiet" disabled={save.isPending} onClick={done}>Cancelar</button>
+      </div>
+    )
+  }
   if (!review.items.length) {
     return (
       <div className="empty">
@@ -359,7 +369,7 @@ function History({ now, notify }: { now: string; notify: Notify }) {
       i.created && (i.created === 1 ? '1 criado' : `${i.created} criados`),
       i.linked && (i.linked === 1 ? '1 confirmado' : `${i.linked} confirmados`),
       i.ignored && (i.ignored === 1 ? '1 deixado de fora' : `${i.ignored} deixados de fora`),
-    ].filter(Boolean).join(', ')
+    ].filter(Boolean).join(', ') || 'Só o saldo da fatura'
   const run = (id: string) =>
     undo.mutate(id, {
       onSuccess: () => {

@@ -1065,7 +1065,7 @@ components:
 
     Review:
       type: object
-      required: [account_kind, account_id, from, to, known, items]
+      required: [account_kind, account_id, from, to, known, opening_cents, items]
       additionalProperties: false
       properties:
         account_kind: { $ref: "#/components/schemas/AccountKind" }
@@ -1076,6 +1076,12 @@ components:
         from: { type: string, format: date }
         to: { type: string, format: date }
         known: { type: integer, description: "Entries left out because they were imported before." }
+        opening_cents:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            What was owed when the open invoice started, by the balance of the bank. null when the file
+            does not tell it, or when it is already recorded.
         items:
           type: array
           items: { $ref: "#/components/schemas/ReviewItem" }
@@ -1124,10 +1130,11 @@ components:
         account_id: { type: string, format: uuid }
         from: { type: string, format: date }
         to: { type: string, format: date }
+        opening_cents: { type: [integer, "null"], format: int64, description: "From the review." }
         items:
           type: array
-          minItems: 1
           maxItems: 2000
+          description: Can only be empty when there is an `opening_cents` to record.
           items:
             type: object
             required: [key, action, date, amount_cents, kind, description]
@@ -1283,6 +1290,16 @@ components:
         future_cents: { type: integer, format: int64, description: "What is already in the next invoices." }
         closes: { type: string, format: date }
         due: { type: string, format: date }
+    Invoice:
+      type: object
+      description: What the card asks, with the arithmetic of the bank.
+      required: [account_id, cents, paid_cents, carried_cents]
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        cents: { type: integer, format: int64 }
+        paid_cents: { type: integer, format: int64, description: "Paid before it closed, and already out of `cents`." }
+        carried_cents: { type: integer, format: int64, description: "Left from the invoice before, and already in `cents`. Negative when it was overpaid." }
     Outflow:
       type: object
       required: [date, kind, name, amount_cents, final]
@@ -1295,7 +1312,7 @@ components:
         final: { type: boolean, description: "The amount will not change." }
     Cycle:
       type: object
-      required: [id, from, to, closes, current, by_card, days_left, plan, totals, left_cents, fixed, cards, outflows]
+      required: [id, from, to, closes, current, by_card, days_left, plan, totals, left_cents, fixed, cards, invoices, outflows]
       additionalProperties: false
       properties:
         id: { $ref: "#/components/schemas/Month" }
@@ -1318,6 +1335,10 @@ components:
           type: array
           description: Only in the current cycle.
           items: { $ref: "#/components/schemas/Card" }
+        invoices:
+          type: array
+          description: Of each card, in the current cycle and in the ones before.
+          items: { $ref: "#/components/schemas/Invoice" }
         outflows:
           type: array
           description: What will leave the bank accounts until the end of the next cycle. Only in the current one.
