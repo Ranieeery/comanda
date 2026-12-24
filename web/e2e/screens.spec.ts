@@ -117,6 +117,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('/#importar')
     await expect(page.getByRole('heading', { name: 'Importações' })).toBeVisible()
     await check('import')
+    const difference = { transaction_id: crypto.randomUUID(), description: 'Loja de nome bem comprido', installment: { number: 2, count: 3 }, was_cents: -9999, cents: -8900 }
+    await page.route('**/api/imports/review*', async (route) => {
+      const response = await route.fetch()
+      const forecast = { cycle: '2027-02', total_cents: -13900, same: 1, others: 1, items: [difference, { ...difference, transaction_id: crypto.randomUUID(), cents: null }, { ...difference, transaction_id: null, was_cents: null }] }
+      await route.fulfill({ response, json: { ...(await response.json()), items: [], forecast } })
+    })
+    await choose(page, 'card')
+    await expect(page.getByRole('heading', { name: 'O banco não vai cobrar' })).toBeVisible()
+    await check('forecast')
+    await page.unroute('**/api/imports/review*')
+    await page.getByRole('button', { name: 'Cancelar' }).click()
     // The account exists by now, and its import was undone.
     await choose(page, 'checking')
     await expect(page.getByRole('heading', { name: 'Novos' })).toBeVisible()

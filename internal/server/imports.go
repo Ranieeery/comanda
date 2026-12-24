@@ -17,6 +17,7 @@ const maxImportItems = 2000
 
 func (s *server) importRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/imports/review", s.signedIn(s.reviewImport))
+	mux.HandleFunc("POST /api/forecast", s.signedIn(s.applyForecast))
 	mux.HandleFunc("GET /api/imports", s.signedIn(s.listImports))
 	mux.HandleFunc("POST /api/imports", s.signedIn(s.createImport))
 	mux.HandleFunc("DELETE /api/imports/{id}", s.signedIn(s.remove(s.db.UndoImport)))
@@ -35,6 +36,8 @@ type review struct {
 	Known       int          `json:"known"` // entries of the file left out, because they were imported before
 	Items       []reviewItem `json:"items"`
 	Opening     *int64       `json:"opening_cents"`
+	// Of an invoice that did not open yet. Its entries are not items to import.
+	Forecast *store.Forecast `json:"forecast"`
 }
 
 type reviewItem struct {
@@ -65,26 +68,33 @@ type reviewMatch struct {
 	Sure       bool           `json:"sure"`
 }
 
-// reviewImport reads a statement and says what importing it would do. It records nothing.
-func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session store.Session) {
+// readStatement answers by itself when the body is not a statement.
+func readStatement(w http.ResponseWriter, r *http.Request) (file statement.Statement, ok bool) {
 	if r.Header.Get("Content-Type") != "application/x-ofx" {
 		problem(w, http.StatusUnsupportedMediaType, "send application/x-ofx")
-		return
+		return file, false
 	}
 	data, err := io.ReadAll(r.Body)
 	if tooLarge(w, err) {
-		return
+		return file, false
 	}
 	if err != nil {
 		problem(w, http.StatusBadRequest, "the file did not arrive whole")
-		return
+		return file, false
 	}
-	file, err := statement.Parse(data)
-	if err != nil {
+	if file, err = statement.Parse(data); err != nil {
 		invalid{"file": "is not an OFX statement of one account, in reais"}.answered(w)
+		return file, false
+	}
+	return file, true
+}
+
+// reviewImport reads a statement and says what importing it would do. It records nothing.
+func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session store.Session) {
+	file, ok := readStatement(w, r)
+	if !ok {
 		return
 	}
-
 	accounts, err := s.db.Accounts(r.Context(), session.UserID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -107,6 +117,10 @@ func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session st
 		return
 	}
 	out.AccountID = &options[0]
+	if out.Forecast, err = s.db.Forecast(r.Context(), session.UserID, options[0], file, nil, false); err != nil || out.Forecast != nil {
+		s.answer(w, r, http.StatusOK, out, err)
+		return
+	}
 
 	background, err := s.db.Background(r.Context(), session.UserID, options[0], file)
 	if err != nil {
@@ -158,6 +172,36 @@ func (s *server) reviewImport(w http.ResponseWriter, r *http.Request, session st
 		out.Items = append(out.Items, row)
 	}
 	write(w, http.StatusOK, "application/json", out)
+}
+
+// applyForecast reads the file again, instead of trusting what the device says that it has.
+func (s *server) applyForecast(w http.ResponseWriter, r *http.Request, session store.Session) {
+	file, ok := readStatement(w, r)
+	if !ok {
+		return
+	}
+	bad := invalid{}
+	account, err := uuid.Parse(r.URL.Query().Get("account_id"))
+	if err != nil {
+		bad["account_id"] = "is required"
+	}
+	var keep []uuid.UUID
+	for _, text := range r.URL.Query()["keep"] {
+		id, err := uuid.Parse(text)
+		if err != nil {
+			bad["keep"] = "must have only IDs"
+		}
+		keep = append(keep, id)
+	}
+	if bad.answered(w) {
+		return
+	}
+	done, err := s.db.Forecast(r.Context(), session.UserID, account, file, keep, true)
+	if err == nil && done == nil {
+		invalid{"file": "is not an invoice that did not open yet"}.answered(w)
+		return
+	}
+	s.done(w, r, err)
 }
 
 var importKey = regexp.MustCompile(`^[0-9a-f]{64}$`)

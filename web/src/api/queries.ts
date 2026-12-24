@@ -154,18 +154,25 @@ export const useEndPlan = () =>
 export const suggest = (description: string, date: string) =>
   send(api.GET('/api/suggestion', { params: { query: { description, date } } })).catch(() => ({ category_id: null, fixed_id: null, person_id: null }))
 
+/** Sent as it is, because the file may not be UTF-8. */
+const asFile = (file: File) => ({
+  headers: { 'Content-Type': 'application/x-ofx' },
+  body: file as unknown as string,
+  bodySerializer: (body: string) => body as unknown as BodyInit,
+})
 export const useReviewImport = () =>
   useMutation({
     mutationFn: ({ file, account }: { file: File; account?: string }) =>
       send(
         api.POST('/api/imports/review', {
           params: { query: { account_id: account } },
-          headers: { 'Content-Type': 'application/x-ofx' },
-          body: file as unknown as string, // sent as it is, because the file may not be UTF-8
-          bodySerializer: (body) => body as unknown as BodyInit,
+          ...asFile(file),
         }),
       ),
   })
+export const useForecast = () =>
+  useChange(({ file, account, keep }: { file: File; account: string; keep: string[] }) =>
+    send(api.POST('/api/forecast', { params: { query: { account_id: account, keep } }, ...asFile(file) })))
 export const useImport = () => useChange((body: NewImport) => send(api.POST('/api/imports', { body })))
 export const useUndoImport = () => useChange((id: string) => send(api.DELETE('/api/imports/{id}', { params: { path: { id } } })))
 

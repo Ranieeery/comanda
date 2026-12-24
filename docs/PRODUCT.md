@@ -114,8 +114,11 @@ compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
 - Cada compra mostra a data da última parcela e quanto libera por ciclo quando acabar.
 - A tela abre na próxima fatura. As parcelas da atual têm outro nome, porque o total dela, no cartão,
   inclui também as compras à vista.
-- O arquivo do banco traz só a parcela do mês. Na primeira, com os centavos que sobram da divisão, as
-  seguintes podem ficar alguns centavos acima, até o banco confirmar a segunda.
+- A fatura atual traz só a parcela do mês, e o app prevê as seguintes com o mesmo valor. A primeira
+  pode ser maior, porque leva os centavos que sobram da divisão e às vezes mais que isso.
+- Importar uma **fatura que ainda não abriu** corrige a previsão pelo que o banco tem: valores que mudam,
+  parcelas que ele não vai cobrar e compras novas. A correção vale daquele mês em diante. Nada fica
+  confirmado, e dá para manter uma parcela que o banco não tem.
 - Os meses são um seletor: escolher outra fatura troca o total e a lista na mesma tela, até a última
   parcela. O total mostra quanto muda em relação ao mês anterior.
 - Estorno e antecipação fazem parte da v1.

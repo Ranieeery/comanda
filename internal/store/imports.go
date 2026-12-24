@@ -333,7 +333,7 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 	}
 	var rest *int64
 	if plan != nil && item.Installment != nil && item.Installment.Number > 1 {
-		if rest, err = followAmount(ctx, tx, userID, *plan, *item.Installment, item.AmountCents); err != nil {
+		if rest, err = followAmount(ctx, tx, userID, *plan, item.Installment.Number+1, item.AmountCents); err != nil {
 			return nil, err
 		}
 	}
@@ -361,19 +361,37 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 	return before, err
 }
 
-// followAmount gives the amount of a confirmed instalment to the ones still expected, and returns
-// the one that they had. They were expected to be like the first, which has the cents left over
-// from the division. It returns nil when there is nothing to change.
-func followAmount(ctx context.Context, tx pgx.Tx, userID, plan uuid.UUID, confirmed statement.Installment, cents int64) (was *int64, err error) {
-	err = tx.QueryRow(ctx, `
-		WITH rest AS (
-			SELECT id, amount_cents FROM transactions
-			WHERE user_id = $1 AND plan_id = $2 AND expected AND installment > $3 AND amount_cents <> $4 AND abs(amount_cents - $4) <= $5
-		), changed AS (
-			UPDATE transactions t SET amount_cents = $4, updated_at = now() FROM rest WHERE t.user_id = $1 AND t.id = rest.id
-		)
-		SELECT min(amount_cents) FROM rest`, userID, plan, confirmed.Number, cents, confirmed.Count).Scan(&was)
-	return was, err
+// followAmount gives another amount to the instalments still expected, from a number on, and
+// returns the one that they had. They were expected to be like the first, which has the cents left
+// over from the division and sometimes more. It returns nil when there is nothing to change.
+func followAmount(ctx context.Context, tx pgx.Tx, userID, plan uuid.UUID, from int, cents int64) (was *int64, err error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id, amount_cents, `+selectShares+` FROM transactions t
+		WHERE user_id = $1 AND plan_id = $2 AND expected AND installment >= $3 AND amount_cents <> $4 ORDER BY installment`, userID, plan, from, cents)
+	if err != nil {
+		return nil, err
+	}
+	type expected struct {
+		ID     uuid.UUID
+		Cents  int64
+		Shares []budget.Share
+	}
+	rest, err := pgx.CollectRows(rows, pgx.RowToStructByPos[expected])
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range rest {
+		if _, err := tx.Exec(ctx, `UPDATE transactions SET amount_cents = $3, updated_at = now() WHERE user_id = $1 AND id = $2`, userID, t.ID, cents); err != nil {
+			return nil, err
+		}
+		if len(t.Shares) > 0 {
+			if err := setShares(ctx, tx, userID, t.ID, budget.Split(t.Shares, t.Cents, cents)); err != nil {
+				return nil, err
+			}
+		}
+		was = &rest[0].Cents
+	}
+	return was, nil
 }
 
 func (s *Store) Imports(ctx context.Context, userID uuid.UUID) ([]Import, error) {

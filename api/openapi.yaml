@@ -751,6 +751,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Review" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/forecast:
+    post:
+      operationId: applyForecast
+      summary: Change the instalments still expected to what an invoice that did not open yet has.
+      description: >
+        Nothing is confirmed: the entries of the file can be imported when the invoice opens. Repeating
+        it changes nothing more.
+      parameters:
+        - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - name: keep
+          in: query
+          description: Expected instalments that stay, although the bank does not have them.
+          schema: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/x-ofx:
+            schema: { type: string }
+      responses:
+        "204": { description: "Changed" }
+        default: { $ref: "#/components/responses/Problem" }
   /api/imports:
     get:
       operationId: listImports
@@ -1065,7 +1086,7 @@ components:
 
     Review:
       type: object
-      required: [account_kind, account_id, from, to, known, opening_cents, items]
+      required: [account_kind, account_id, from, to, known, opening_cents, items, forecast]
       additionalProperties: false
       properties:
         account_kind: { $ref: "#/components/schemas/AccountKind" }
@@ -1085,6 +1106,33 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/ReviewItem" }
+        forecast:
+          description: Of an invoice that did not open yet, which has no items to import.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Forecast"
+    Forecast:
+      type: object
+      required: [cycle, total_cents, same, others, items]
+      additionalProperties: false
+      properties:
+        cycle: { $ref: "#/components/schemas/Month" }
+        total_cents: { type: integer, format: int64, description: "Of the instalments, for the bank." }
+        same: { type: integer }
+        others: { type: integer, description: "Entries that are not instalments, which wait for the invoice to open." }
+        items:
+          type: array
+          description: Only the differences.
+          items:
+            type: object
+            required: [transaction_id, description, installment, was_cents, cents]
+            additionalProperties: false
+            properties:
+              transaction_id: { type: [string, "null"], format: uuid, description: "null when it is new." }
+              description: { type: string }
+              installment: { $ref: "#/components/schemas/Installment" }
+              was_cents: { type: [integer, "null"], format: int64, description: "null when it is new." }
+              cents: { type: [integer, "null"], format: int64, description: "null when the bank will not charge it." }
     ReviewItem:
       type: object
       required: [key, date, amount_cents, kind, description, category_id, fixed_id, person_id, installment, match]

@@ -330,6 +330,45 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   expect(sent).toMatchObject({ items: [], opening_cents: 250_000 })
 })
 
+test('the next invoice of the bank corrects what is expected', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  const plans = await (await page.request.get('/api/plans?from=2026-12-01')).json()
+  const loja = plans.find((p: { description: string }) => p.description === 'Loja Exemplo').installments[1]
+  const eletro = plans.find((p: { description: string }) => p.description === 'Eletro Exemplo').installments[1]
+  // The service only calls it a forecast until the invoice opens, whatever the clock of the page says.
+  const forecast = {
+    cycle: '2027-02', total_cents: -13900, same: 1, others: 1,
+    items: [
+      { transaction_id: loja.transaction_id, description: 'Loja Exemplo', installment: { number: 2, count: 3 }, was_cents: -9999, cents: -8900 },
+      { transaction_id: eletro.transaction_id, description: 'Eletro Exemplo', installment: { number: 11, count: 12 }, was_cents: -18900, cents: null },
+      { transaction_id: null, description: 'Bicicleta', installment: { number: 1, count: 2 }, was_cents: null, cents: -5000 },
+    ],
+  }
+  await page.route('**/api/imports/review*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), items: [], forecast } })
+  })
+  let sent = ''
+  await page.route('**/api/forecast*', (route) => {
+    sent = route.request().url()
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/#importar')
+  await choose(page, 'card')
+  await expect(page.getByText('A fatura de fevereiro de 2027 ainda não abriu.')).toContainText('R$ 139,00')
+  await expect(page.getByText('1 parcela já está igual.')).toContainText('1 lançamento que não é parcela fica para quando ela abrir.')
+  await expect(page.locator('.row').filter({ hasText: 'Loja Exemplo' })).toContainText('Aqui estava R$ 99,99')
+  await expect(page.locator('.row').filter({ hasText: 'Bicicleta' })).toContainText('Parcela 1 de 2')
+  await page.getByRole('button', { name: 'Manter mesmo assim Eletro Exemplo' }).click()
+  await expect(page.getByRole('button', { name: 'Tirar da previsão Eletro Exemplo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Atualizar a previsão' }).click()
+  await expect(page.getByText('Previsão atualizada')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Faturas' })).toBeVisible()
+  await expect(page.locator('.months')).toContainText('Fatura de fevereiro de 2027')
+  expect(new URL(sent).searchParams.getAll('keep')).toEqual([eletro.transaction_id])
+})
+
 test('imports an account that does not exist yet, and undoes it', async ({ page }) => {
   await page.clock.setFixedTime('2026-12-22T15:00:00Z')
   await signIn(page)

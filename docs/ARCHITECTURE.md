@@ -65,6 +65,8 @@ Observado em arquivos reais de dezembro de 2026:
 | Fato | Consequência |
 | --- | --- |
 | A fatura aberta pode ser exportada | Importar o mesmo ciclo várias vezes é o uso normal |
+| As faturas futuras também podem ser exportadas | Elas corrigem a previsão, sem gravar lançamentos nem chaves. Só viram importação quando abrem |
+| A primeira parcela pode ser bem maior que as outras | Loja e número bastam para conciliar, com confirmação do usuário |
 | O `FITID` se repete: IOF, estorno e crédito podem usar o da compra | O `FITID` sozinho não serve como chave única |
 | As parcelas trazem `Parcela 2/12` no texto | A primeira importação já cria as parcelas futuras |
 | O período da fatura vai de um fechamento ao outro, 7 dias antes de cada vencimento | A importação ensina o vencimento e os fechamentos |

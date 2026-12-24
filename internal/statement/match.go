@@ -41,6 +41,9 @@ func Reconcile(items []Item, recorded []Recorded) map[string]Match {
 			return i.Installment == nil && simple(r) && r.AmountCents == i.AmountCents && days(i, r) <= 3
 		}},
 		{false, sameInstallment}, // written with another name
+		{false, func(i Item, r Recorded) bool { // the first one may be much bigger than the others
+			return i.Installment != nil && r.Installment != nil && *i.Installment == *r.Installment && i.Store == r.Store && days(i, r) <= maxDrift
+		}},
 		{false, func(i Item, r Recorded) bool {
 			return simple(r) && days(i, r) <= 5 && alike(i.Store, r.Store) && within(i.AmountCents, r.AmountCents, 20)
 		}},

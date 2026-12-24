@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -21,13 +22,14 @@ import (
 )
 
 type reviewed struct {
-	AccountKind string     `json:"account_kind"`
-	AccountID   *uuid.UUID `json:"account_id"`
-	From        string     `json:"from"`
-	To          string     `json:"to"`
-	Known       int        `json:"known"`
-	Opening     *int64     `json:"opening_cents"`
-	Items       []fields   `json:"items"`
+	AccountKind string          `json:"account_kind"`
+	AccountID   *uuid.UUID      `json:"account_id"`
+	From        string          `json:"from"`
+	To          string          `json:"to"`
+	Known       int             `json:"known"`
+	Opening     *int64          `json:"opening_cents"`
+	Forecast    *store.Forecast `json:"forecast"`
+	Items       []fields        `json:"items"`
 }
 
 func statementFile(t *testing.T, name string) string {
@@ -108,6 +110,10 @@ func openInvoice(balance string, entries ...string) (file string, opened date.Da
 	if today.Before(opened) {
 		opened = opened.AddMonths(-1)
 	}
+	return invoiceFile(opened, balance, entries...), opened
+}
+
+func invoiceFile(opened date.Date, balance string, entries ...string) string {
 	stamp := func(d date.Date) string { return strings.ReplaceAll(d.String(), "-", "") }
 	var list strings.Builder
 	for i, entry := range entries {
@@ -117,7 +123,7 @@ func openInvoice(balance string, entries ...string) (file string, opened date.Da
 		fmt.Fprintf(&list, "<STMTTRN><DTPOSTED>%s<TRNAMT>%s<FITID>o-%d<MEMO>%s</STMTTRN>\n", stamp(opened.AddDays(days)), cents, i, memo)
 	}
 	return fmt.Sprintf("<OFX><CCSTMTRS><CURDEF>BRL<BANKTRANLIST><DTSTART>%s<DTEND>%s\n%s</BANKTRANLIST><LEDGERBAL><BALAMT>%s<DTASOF>%s</LEDGERBAL></CCSTMTRS></OFX>",
-		stamp(opened), stamp(opened.AddMonths(1)), list.String(), balance, stamp(opened.AddMonths(1))), opened
+		stamp(opened), stamp(opened.AddMonths(1)), list.String(), balance, stamp(opened.AddMonths(1)))
 }
 
 // The bank asked 4.500,01 before, took a refund from it, and one cent was left to pay.
@@ -184,6 +190,107 @@ func TestInvoiceAsTheBankCountsIt(t *testing.T) {
 	closed = strings.NewReplacer("DTSTART>2026", "DTSTART>2025", "DTEND>2026", "DTEND>2025").Replace(closed)
 	if got := c.review(closed, ""); got.Opening != nil {
 		t.Errorf("a closed invoice opened with %d", *got.Opening)
+	}
+}
+
+// The bank also exports the invoices that did not open yet, and knows better what comes in them.
+func TestForecastFromTheBank(t *testing.T) {
+	t.Parallel()
+	c, bia, db := twoUsers(t)
+	card := c.account("credit_card", "Cartão")
+	leo := c.person("Léo")
+	open, opened := openInvoice("0.00", "1 -150.00 Loja A - Parcela 1/3", "1 -70.00 Loja B - Parcela 2/3", "1 -30.05 Loja C - Parcela 1/4", "1 -50.00 Loja D - Parcela 3/12")
+	next := invoiceFile(opened.AddMonths(1), "-285.00", "1 -120.00 Loja A - Parcela 2/3", "1 -30.00 Loja C - Parcela 2/4", "1 -50.00 Loja D - Parcela 4/12",
+		"1 -80.00 Loja E - Parcela 1/2", "2 -5.00 Padaria")
+	where := "?account_id=" + card.ID.String()
+
+	c.want(http.StatusUnprocessableEntity, "POST", "/api/imports/review", ofx(next)) // no way to know its month yet
+	body := c.review(open, "").confirm()
+	for _, item := range body["items"].([]fields) {
+		if item["description"] == "Loja A" {
+			item["shares"] = []fields{share(leo, 7500)}
+		}
+	}
+	c.want(http.StatusCreated, "POST", "/api/imports", jsonBody(t, body))
+	before := everything(t, db)
+
+	type change struct {
+		name     string
+		was, now int64 // 0 for null
+	}
+	forecast := func() (store.Forecast, map[string]change, map[string]string) {
+		t.Helper()
+		review := c.review(next, "")
+		if review.Forecast == nil || len(review.Items) != 0 || review.Opening != nil {
+			t.Fatalf("not a forecast: %+v", review)
+		}
+		changes, ids := map[string]change{}, map[string]string{}
+		for _, i := range review.Forecast.Items {
+			got := change{name: i.Description}
+			if i.WasCents != nil {
+				got.was = *i.WasCents
+			}
+			if i.Cents != nil {
+				got.now = *i.Cents
+			}
+			if (i.TransactionID == nil) != (got.was == 0) {
+				t.Errorf("%+v", i)
+			}
+			if i.TransactionID != nil {
+				ids[i.Description] = i.TransactionID.String()
+			}
+			changes[i.Description] = got
+		}
+		return *review.Forecast, changes, ids
+	}
+	got, changes, ids := forecast()
+	want := map[string]change{"Loja A": {"Loja A", -15000, -12000}, "Loja B": {"Loja B", -7000, 0}, "Loja C": {"Loja C", -3005, -3000}, "Loja E": {"Loja E", 0, -8000}}
+	if !maps.Equal(changes, want) || got.Same != 1 || got.Others != 1 || got.TotalCents != -28000 {
+		t.Errorf("%+v, changes %+v", got, changes)
+	}
+	if everything(t, db) != before {
+		t.Error("the review changed something")
+	}
+
+	c.want(http.StatusUnprocessableEntity, "POST", "/api/forecast", ofx(next))
+	c.want(http.StatusUnprocessableEntity, "POST", "/api/forecast"+where+"&keep=x", ofx(next))
+	c.want(http.StatusUnprocessableEntity, "POST", "/api/forecast"+where, ofx(open)) // already going on
+	bia.want(http.StatusUnprocessableEntity, "POST", "/api/forecast"+where, ofx(next))
+	if everything(t, db) != before {
+		t.Error("a refused forecast changed something")
+	}
+
+	c.want(noContent, "POST", "/api/forecast"+where+"&keep="+ids["Loja B"], ofx(next))
+	if got, changes, _ := forecast(); len(changes) != 1 || changes["Loja B"].was != -7000 || got.Same != 4 {
+		t.Errorf("only the one that stayed is different: %+v", got)
+	}
+	c.want(noContent, "POST", "/api/forecast"+where, ofx(next))
+	after := everything(t, db)
+	c.want(noContent, "POST", "/api/forecast"+where, ofx(next)) // sent twice
+	if got, changes, _ := forecast(); len(changes) != 0 || got.Same != 4 || everything(t, db) != after {
+		t.Errorf("repeating it: %+v", got)
+	}
+
+	amounts := map[string][]int64{}
+	for _, p := range call[[]store.Plan](c, http.StatusOK, "GET", "/api/plans?from="+opened.String(), nil) {
+		for _, i := range p.Installments {
+			amounts[p.Description] = append(amounts[p.Description], i.AmountCents)
+			if happened := p.Description != "Loja E" && i.Date.Before(opened.AddMonths(1)); i.Expected == happened {
+				t.Errorf("%s %d, expected %v", p.Description, i.Number, i.Expected)
+			}
+			if p.Description == "Loja A" && i.SharedCents != -i.AmountCents/2 {
+				t.Errorf("the half of Léo in %d is %d", i.AmountCents, i.SharedCents)
+			}
+		}
+	}
+	for name, want := range map[string][]int64{"Loja A": {-15000, -12000, -12000}, "Loja B": {-7000}, "Loja C": {-3005, -3000, -3000, -3000}, "Loja E": {-8000, -8000}} {
+		if !slices.Equal(amounts[name], want) {
+			t.Errorf("%s: %v, want %v", name, amounts[name], want)
+		}
+	}
+	// Nothing of it is confirmed, so the invoice can be imported when it opens.
+	if n := count(t, db, `SELECT count(*) FROM import_entries`); n != 4 {
+		t.Errorf("%d entries", n)
 	}
 }
 

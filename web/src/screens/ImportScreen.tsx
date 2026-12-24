@@ -9,6 +9,7 @@ import { ShareDialog } from '../components/ShareDialog'
 import { ShareTags } from '../components/ShareTags'
 import { dayTitle } from '../lib/dates'
 import { listed, money } from '../lib/money'
+import { ForecastReview } from './ForecastReview'
 
 type Notify = (message: ToastMessage) => void
 
@@ -53,7 +54,9 @@ export function ImportScreen({ now, notify }: { now: string; notify: Notify }) {
         <h1>Importar</h1>
       </header>
       <div className="page">
-        {read?.account_id && file ? (
+        {read?.account_id && read.forecast && file ? (
+          <ForecastReview forecast={read.forecast} file={file} account={read.account_id} now={now} notify={notify} done={start} />
+        ) : read?.account_id && file ? (
           <ReviewList
             key={`${file.name} ${file.lastModified} ${review.submittedAt}`}
             review={read}
@@ -78,7 +81,7 @@ export function ImportScreen({ now, notify }: { now: string; notify: Notify }) {
             <section className="card">
               <p className="lead">
                 No app do Nubank, exporte a fatura do cartão ou o extrato da conta em OFX. Nada é gravado antes de você revisar, e o arquivo não fica
-                guardado.
+                guardado. A fatura dos próximos meses também serve: ela corrige as parcelas previstas.
               </p>
               <label className="btn file">
                 {review.isPending ? 'Lendo o arquivo' : 'Escolher arquivo OFX'}
@@ -106,6 +109,7 @@ export function ImportScreen({ now, notify }: { now: string; notify: Notify }) {
 
 function explainReview(error: Error) {
   if (!(error instanceof ApiError) || error.status === 0) return 'Sem conexão com o servidor. Tente de novo.'
+  if (error.fields.due_day) return 'Esta fatura ainda não abriu. Importe primeiro a atual, para o app conhecer as datas do cartão.'
   if (error.fields.file) return 'Não reconheci este arquivo. Exporte de novo, no formato OFX.'
   return 'Não consegui ler o arquivo. Tente de novo.'
 }

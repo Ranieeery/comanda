@@ -617,6 +617,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the instalments still expected to what an invoice that did not open yet has.
+         * @description Nothing is confirmed: the entries of the file can be imported when the invoice opens. Repeating it changes nothing more.
+         */
+        post: operations["applyForecast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/imports": {
         parameters: {
             query?: never;
@@ -889,6 +909,39 @@ export interface components {
              */
             opening_cents: number | null;
             items: components["schemas"]["ReviewItem"][];
+            /** @description Of an invoice that did not open yet, which has no items to import. */
+            forecast: null | components["schemas"]["Forecast"];
+        };
+        Forecast: {
+            cycle: components["schemas"]["Month"];
+            /**
+             * Format: int64
+             * @description Of the instalments, for the bank.
+             */
+            total_cents: number;
+            same: number;
+            /** @description Entries that are not instalments, which wait for the invoice to open. */
+            others: number;
+            /** @description Only the differences. */
+            items: {
+                /**
+                 * Format: uuid
+                 * @description null when it is new.
+                 */
+                transaction_id: string | null;
+                description: string;
+                installment: components["schemas"]["Installment"];
+                /**
+                 * Format: int64
+                 * @description null when it is new.
+                 */
+                was_cents: number | null;
+                /**
+                 * Format: int64
+                 * @description null when the bank will not charge it.
+                 */
+                cents: number | null;
+            }[];
         };
         ReviewItem: {
             key: string;
@@ -2586,6 +2639,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Review"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    applyForecast: {
+        parameters: {
+            query: {
+                account_id: string;
+                /** @description Expected instalments that stay, although the bank does not have them. */
+                keep?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-ofx": string;
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

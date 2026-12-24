@@ -250,6 +250,8 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 		invalid{"fixed_id": "does not exist"}.answered(w)
 	case errors.Is(err, store.ErrUnknownPerson):
 		invalid{"person_id": "does not exist"}.answered(w)
+	case errors.Is(err, store.ErrNoDueDay):
+		invalid{"due_day": "is needed to know which invoice this one is. Import the open one first"}.answered(w)
 	case errors.Is(err, store.ErrNotACard):
 		invalid{"due_day": "only for a credit card"}.answered(w)
 	case errors.Is(err, store.ErrUnknownCategory):
