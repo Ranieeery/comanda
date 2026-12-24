@@ -379,7 +379,7 @@ test('how much can still be spent', async ({ page }) => {
   await send(page, 'Salvar alterações')
   const free = page.locator('.parts .row').filter({ hasText: 'Limite livre' })
   await expect(free).toContainText('No crédito, vale este')
-  await expect(cardOf(page)).toContainText('Fatura até agora. Fecha em 25 de dezembro e vence em 1 de janeiro')
+  await expect(cardOf(page)).toContainText('Fatura até agora. Fecha em 25 de dezembro e vence em 4 de janeiro')
   await free.click() // its number takes the place of the one above
   await expect(cardOf(page)).toContainText('Limite livre. De R$ 3.000,00.')
   await expect(cardOf(page).locator('.num')).toHaveText((await free.locator('span').last().textContent())!)
@@ -654,12 +654,12 @@ test('tabs of other people', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Ainda há algo para pagar')
   await page.keyboard.press('Escape')
 
-  // After the due date of the invoice, it is late.
-  await page.clock.setFixedTime('2027-01-02T15:00:00Z')
+  // After the due date of the invoice, it is late. The first is a holiday, before a weekend.
+  await page.clock.setFixedTime('2027-01-05T15:00:00Z')
   await page.goto('/#comandas')
   await page.reload()
-  await expect(page.getByRole('link', { name: /^Ana .*venceram em 1 de janeiro/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Léo .*Venceu em 1 de janeiro/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Ana .*venceram em 4 de janeiro/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Léo .*Venceu em 4 de janeiro/ })).toBeVisible()
   await page.getByRole('link', { name: /^Léo/ }).click()
   await page.getByRole('button', { name: 'Registrar pagamento' }).click()
   await send(page, 'Lançar')

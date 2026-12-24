@@ -29,7 +29,15 @@ func (c Calendar) Closes(cycle date.Month) date.Date {
 
 func (c Calendar) From(cycle date.Month) date.Date { return c.Closes(cycle.Add(-1)) }
 func (c Calendar) To(cycle date.Month) date.Date   { return c.Closes(cycle).AddDays(-1) }
-func (c Calendar) Due(cycle date.Month) date.Date  { return cycle.Day(max(c.DueDay, 1)) }
+
+// Due is the next business day when the day of the card falls on a weekend or a holiday. The closing
+// does not move with it: the bank counts it from the day of the card.
+func (c Calendar) Due(cycle date.Month) date.Date {
+	if c.DueDay == 0 {
+		return cycle.First()
+	}
+	return cycle.Day(c.DueDay).NextBusinessDay()
+}
 
 // Of is the cycle that has the day.
 func (c Calendar) Of(day date.Date) date.Month {

@@ -15,13 +15,13 @@ type Bill struct {
 	CarriedCents int64     `json:"carried_cents"` // from the one before. Negative when it was overpaid.
 }
 
-// A due date on a weekend or a holiday moves to the next business day, and so does the payment.
+// A payment made on the due date, such as a boleto, may take some days to reach the card.
 const latePayment = 3 // days
 
 // settle computes an invoice, and what is still owed of the one before when the bank told how much
 // it was (opening). Without that, before is what was paid of it, as a negative.
 //
-// The payments made until the due date are of the invoice before, and the later ones pay this one.
+// The payments that arrive until the due date, or soon after it, are of the invoice before, and the later ones pay this one.
 func settle(entries []Entry, account uuid.UUID, calendar Calendar, cycle date.Month, opening *int64, today date.Date) (invoice Bill, before int64) {
 	invoice.AccountID = account
 	from, deadline := calendar.From(cycle), calendar.Due(cycle.Add(-1)).AddDays(latePayment)

@@ -63,6 +63,23 @@ func TestCalendar(t *testing.T) {
 	}
 }
 
+// The day of the card moves to a business day, and the closing stays.
+func TestDueDate(t *testing.T) {
+	for _, c := range []struct {
+		dueDay             int
+		cycle, due, closes string
+	}{
+		{1, "2026-12", "2026-12-01", "2026-11-24"}, {1, "2027-01", "2027-01-04", "2026-12-25"},
+		{1, "2027-05", "2027-05-03", "2027-04-24"}, {31, "2027-07", "2027-08-02", "2027-07-24"},
+		{0, "2027-01", "2027-01-01", "2027-01-01"}, // without a card, only the start of the next month
+	} {
+		calendar := Calendar{DueDay: c.dueDay}
+		if due, closes := calendar.Due(month(c.cycle)), calendar.Closes(month(c.cycle)); due != day(c.due) || closes != day(c.closes) {
+			t.Errorf("day %d of %s: due %s, closes %s", c.dueDay, c.cycle, due, closes)
+		}
+	}
+}
+
 func TestInvoicePeriod(t *testing.T) {
 	for _, c := range []struct {
 		from, to string
@@ -151,7 +168,7 @@ func TestCardLimit(t *testing.T) {
 		previous int64
 	}{
 		"closed and not paid": {"2026-12-28", false, 173290}, "partly paid": {"2026-12-31", true, 73290},
-		"on the due date": {"2027-01-01", false, 173290}, "after it, assumed as paid": {"2027-01-02", false, 0},
+		"on the holiday": {"2027-01-01", false, 173290}, "on the due date": {"2027-01-04", false, 173290}, "after it, assumed as paid": {"2027-01-05", false, 0},
 	} {
 		all := entries
 		if c.paid {
@@ -196,7 +213,7 @@ func TestOutflows(t *testing.T) {
 		cents      int64
 		final      bool
 	}{
-		{"2027-01-01", "Cartão", 100000, true},
+		{"2027-01-04", "Cartão", 100000, true}, // the first is a holiday, and then comes the weekend
 		{"2027-01-05", "Aluguel", 150000, true},
 		{"2027-01-10", "Curso", 30000, true},
 		{"2027-02-01", "Cartão", 24000, false}, // the open invoice and the streaming to come

@@ -92,7 +92,7 @@ func TestHowMuchCanIStillSpend(t *testing.T) {
 	for _, o := range got.Outflows {
 		outflows = append(outflows, o.Date.String()+" "+o.Name)
 	}
-	if want := []string{"2026-12-05 Aluguel", "2027-01-01 Cartão", "2027-01-05 Aluguel", "2027-01-10 Luz", "2027-02-01 Cartão"}; !slices.Equal(outflows, want) {
+	if want := []string{"2026-12-05 Aluguel", "2027-01-04 Cartão", "2027-01-05 Aluguel", "2027-01-10 Luz", "2027-02-01 Cartão"}; !slices.Equal(outflows, want) {
 		t.Errorf("outflows %v, want %v", outflows, want)
 	}
 	if list := call[[]store.Transaction](c, http.StatusOK, "GET", "/api/transactions?cycle=2027-01", nil); len(list) != 7 || list[6].Date.String() != "2026-11-24" {

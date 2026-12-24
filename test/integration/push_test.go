@@ -189,8 +189,8 @@ func TestDailyNotifications(t *testing.T) {
 
 	must(t, run("2026-12-30T12:00:00Z"))
 	shows("ana")
-	must(t, run("2027-01-01T01:00:00Z")) // still 31 December where Ana is
-	shows("ana", "Vence amanhã: Aluguel e "+invoice)
+	must(t, run("2027-01-01T01:00:00Z"))  // still 31 December where Ana is
+	shows("ana", "Vence amanhã: Aluguel") // the invoice waits for the next business day
 	must(t, run("2026-12-31T20:00:00Z"))
 	shows("ana") // already knows
 
@@ -201,33 +201,39 @@ func TestDailyNotifications(t *testing.T) {
 	}
 	delete(p.answer, "ana")
 	must(t, run("2027-01-02T12:00:00Z"))
-	shows("ana", "Vence hoje: Luz", "Comandas em atraso: Léo e Rui")
+	shows("ana", "Vence hoje: Luz")
 	must(t, run("2027-01-03T12:00:00Z"))
+	shows("ana", "Vence amanhã: "+invoice)
+	must(t, run("2027-01-04T12:00:00Z"))
+	shows("ana") // the last day to pay
+	must(t, run("2027-01-05T12:00:00Z"))
+	shows("ana", "Comandas em atraso: Léo e Rui")
+	must(t, run("2027-01-06T12:00:00Z"))
 	shows("ana")
 
 	// Who paid is not late, and the other one is remembered once a month.
 	ana.post("/api/transactions", fields{"id": purchase(bank.ID, "", 0, "")["id"], "account_id": bank.ID, "date": "2027-01-05", "amount_cents": 2000, "description": "Pix", "kind": "repayment", "person_id": rui.ID})
-	must(t, run("2027-02-01T12:00:00Z"))
+	must(t, run("2027-02-04T12:00:00Z"))
 	p.saw("ana")
-	must(t, run("2027-02-02T12:00:00Z"))
+	must(t, run("2027-02-05T12:00:00Z"))
 	shows("ana", "Comanda em atraso: Léo")
 	shows("bia") // none of this is hers
 
 	// Without a valid session, there is nothing more to show.
 	exec(t, admin, `UPDATE push_devices SET notified_on = NULL`)
 	exec(t, admin, `UPDATE sessions SET expires_at = now() - interval '1 second'`)
-	must(t, run("2027-02-02T12:00:00Z"))
+	must(t, run("2027-02-05T12:00:00Z"))
 	shows("ana")
 	exec(t, admin, `UPDATE sessions SET expires_at = now() + interval '1 day', access = sha256('left the list')`)
 	options.Google = &server.GoogleLogin{ClientSecret: "secret", AllowedEmails: []string{"ana@example.com"}}
-	must(t, run("2027-02-02T12:00:00Z"))
+	must(t, run("2027-02-05T12:00:00Z"))
 	shows("ana")
 
 	// A device that is gone is forgotten, without being an error.
 	options.Google = nil
 	exec(t, admin, `UPDATE sessions SET access = NULL`)
 	p.answer["ana"] = http.StatusGone
-	must(t, run("2027-02-02T12:00:00Z"))
+	must(t, run("2027-02-05T12:00:00Z"))
 	if n := count(t, db, `SELECT count(*) FROM push_devices`); n != 1 {
 		t.Errorf("%d devices", n)
 	}

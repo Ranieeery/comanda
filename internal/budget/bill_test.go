@@ -27,7 +27,7 @@ func TestBill(t *testing.T) {
 		"nothing paid":                    {"2026-12-20", 0, nil, 97000, 0},
 		"paid in advance":                 {"2026-12-20", 0, []Entry{pays("2026-12-15", 20000)}, 77000, 0},
 		"the payment of the one before":   {"2026-12-20", 0, []Entry{pays("2026-11-26", 450000)}, 97000, 0},
-		"late, after a holiday":           {"2026-12-20", 0, []Entry{pays("2026-12-04", 450000)}, 97000, 0},
+		"some days after it was due":      {"2026-12-20", 0, []Entry{pays("2026-12-04", 450000)}, 97000, 0},
 		"without the balance":             {"2026-12-20", 0, []Entry{early}, 83000, 0},
 		"it took the refund and a cent":   {"2026-12-20", 450001, []Entry{early, pays("2026-11-26", 436000), pays("2026-12-15", 20000)}, 77001, 0},
 		"overpaid":                        {"2026-12-20", 450000, []Entry{early, pays("2026-11-26", 450000)}, 83000, 0},

@@ -18,7 +18,7 @@ export function CheckDialog({ cycle, account, cents, now, close }: Props) {
   const [checked, setChecked] = useState<number | null>(null)
   // Another card may have its own closing, and by now be in the next invoice.
   const card = cycle.cards.find((c) => c.account_id === account.id)
-  const id = card ? card.due.slice(0, 7) : cycle.id
+  const id = card?.cycle ?? cycle.id
   const main = !card || card.closes === cycle.closes
   const from = main ? cycle.from : `${shiftMonth(card.closes.slice(0, 7), -1)}${card.closes.slice(7)}`
   const around = [useTransactions(shiftMonth(id, -1)), useTransactions(id), useTransactions(shiftMonth(id, 1))]

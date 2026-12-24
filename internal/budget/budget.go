@@ -132,15 +132,16 @@ func (p Plan) Left(t Totals) int64 {
 
 // Card is a credit card on a day.
 type Card struct {
-	AccountID    uuid.UUID `json:"account_id"`
-	Name         string    `json:"name"`
-	LimitCents   *int64    `json:"limit_cents"`
-	FreeCents    *int64    `json:"free_cents"` // null when the limit is not known
-	InvoiceCents int64     `json:"invoice_cents"`
-	ClosedCents  int64     `json:"closed_cents"` // what is still to be paid of the closed invoice
-	FutureCents  int64     `json:"future_cents"` // already in the next invoices
-	Closes       date.Date `json:"closes"`
-	Due          date.Date `json:"due"`
+	AccountID    uuid.UUID  `json:"account_id"`
+	Name         string     `json:"name"`
+	Cycle        date.Month `json:"cycle"` // of the open invoice. The due date may be in the next month.
+	LimitCents   *int64     `json:"limit_cents"`
+	FreeCents    *int64     `json:"free_cents"` // null when the limit is not known
+	InvoiceCents int64      `json:"invoice_cents"`
+	ClosedCents  int64      `json:"closed_cents"` // what is still to be paid of the closed invoice
+	FutureCents  int64      `json:"future_cents"` // already in the next invoices
+	Closes       date.Date  `json:"closes"`
+	Due          date.Date  `json:"due"`
 }
 
 // Use computes the open invoice and the free limit. Everything on the card takes the limit,
@@ -159,7 +160,7 @@ func (card *Card) Use(entries []Entry, calendar Calendar, opening map[date.Month
 		before += BillOf(entries, card.AccountID, calendar, open.Add(-1), opening, today).Cents
 	}
 	card.InvoiceCents, card.ClosedCents = invoice.Cents, 0
-	card.Closes, card.Due = calendar.Closes(open), calendar.Due(open)
+	card.Cycle, card.Closes, card.Due = open, calendar.Closes(open), calendar.Due(open)
 	if !calendar.Due(open.Add(-1)).Before(today) {
 		card.ClosedCents = max(before, 0)
 	}

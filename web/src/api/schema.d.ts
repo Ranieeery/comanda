@@ -1117,6 +1117,7 @@ export interface components {
             /** Format: uuid */
             account_id: string;
             name: string;
+            cycle: components["schemas"]["Month"];
             /** Format: int64 */
             limit_cents: number | null;
             /**
@@ -1141,7 +1142,10 @@ export interface components {
             future_cents: number;
             /** Format: date */
             closes: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description A business day, maybe in the month after `cycle`.
+             */
             due: string;
         };
         /** @description What the card asks, with the arithmetic of the bank. */

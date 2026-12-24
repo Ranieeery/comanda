@@ -38,6 +38,9 @@ O app deve responder, em 5 segundos:
   mais antigo com vencimento informado.
 - A fatura fecha 7 dias antes do vencimento. Importar uma fatura ensina o vencimento e as datas
   certas, e o fechamento do ciclo atual também pode ser editado.
+- O vencimento que cai em fim de semana ou feriado nacional passa para o próximo dia útil do banco. O
+  fechamento não muda, porque conta do dia de sempre. Vale para as telas, os avisos, o limite e as
+  comandas.
 - Uma compra feita no dia do fechamento já pesa no ciclo seguinte.
 - Quando o banco põe a compra numa fatura, vale a fatura, não a data. Cada parcela futura do
   cartão fica na sua própria fatura.
@@ -91,7 +94,7 @@ compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
 ```
 
 - Um pagamento feito até 3 dias depois do vencimento é da fatura anterior. Os seguintes são adiantados e
-  abatem a fatura aberta. Os 3 dias existem porque o vencimento pode cair em fim de semana ou feriado.
+  abatem a fatura aberta. Os 3 dias existem porque um boleto pode demorar a cair no cartão.
 - O que veio da fatura anterior sai do saldo que o banco escreve no OFX da fatura aberta: um estorno
   que ela recebeu depois de fechar, centavos que faltaram ou um valor pago a mais.
 - Sem importar a fatura aberta, o app não tem esse saldo e considera a anterior paga.

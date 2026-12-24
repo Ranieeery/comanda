@@ -1278,18 +1278,19 @@ components:
         date: { type: string, format: date, description: "When it should happen in this cycle, or when it did." }
     Card:
       type: object
-      required: [account_id, name, limit_cents, free_cents, invoice_cents, closed_cents, future_cents, closes, due]
+      required: [account_id, name, cycle, limit_cents, free_cents, invoice_cents, closed_cents, future_cents, closes, due]
       additionalProperties: false
       properties:
         account_id: { type: string, format: uuid }
         name: { type: string }
+        cycle: { $ref: "#/components/schemas/Month" }
         limit_cents: { type: [integer, "null"], format: int64 }
         free_cents: { type: [integer, "null"], format: int64, description: "null when the limit is not known." }
         invoice_cents: { type: integer, format: int64, description: "The open invoice." }
         closed_cents: { type: integer, format: int64, description: "What is still to be paid of the invoice that closed." }
         future_cents: { type: integer, format: int64, description: "What is already in the next invoices." }
         closes: { type: string, format: date }
-        due: { type: string, format: date }
+        due: { type: string, format: date, description: "A business day, maybe in the month after `cycle`." }
     Invoice:
       type: object
       description: What the card asks, with the arithmetic of the bank.

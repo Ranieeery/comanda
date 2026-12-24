@@ -107,7 +107,9 @@ consulta soma os lançamentos de novo, então uma correção vale em todo lugar 
 
 - **Nome do ciclo:** o mês em que a fatura vence. `2027-01` é o ciclo da fatura que vence em
   janeiro. Sem cartão, é o mês seguinte ao do calendário, pela mesma conta.
-- **Fechamento:** os conhecidos ficam em `closings`. Os outros saem do vencimento, menos 7 dias.
+- **Fechamento:** os conhecidos ficam em `closings`. Os outros saem do dia do vencimento, menos 7 dias.
+- **Vencimento:** o dia informado, ou o próximo dia útil. Os feriados nacionais são calculados em
+  `date/business.go`, sem consultar nada fora. Um feriado novo por lei precisa entrar ali.
 - **Ciclo do lançamento:** `transactions.cycle` guarda a fatura dada pelo banco, ou a prevista de
   uma parcela. Vazio, a data decide. Só a data não basta: a fatura traz compras de antes da
   abertura, e duas parcelas da mesma compra podem cair entre os mesmos dois fechamentos.
