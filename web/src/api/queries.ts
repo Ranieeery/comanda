@@ -101,7 +101,10 @@ export const useLastYear = (today: string, enabled: boolean) =>
   })
 
 /** Almost everything depends on everything else: a purchase changes the cycle, the card and the
- * instalments. Only what is on the screen is read again at once. */
+ * instalments. Only what is on the screen is read again at once.
+ *
+ * What `mutate` is given to do at the end is lost if the component goes away with the change, as a
+ * card that was answered does. There, wait for `mutateAsync`. */
 function useChange<In, Out>(change: (input: In) => Promise<Out>) {
   const client = useQueryClient()
   return useMutation({

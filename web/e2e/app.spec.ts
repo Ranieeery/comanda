@@ -886,8 +886,14 @@ test('the person also sees the tab, and pays it', async ({ page, browser }) => {
   }
   await page.reload()
   await expect(page.getByText('Ana prefere ver o valor só quando a fatura fechar, em 25 de dezembro.')).toBeVisible()
+  // The card goes away as soon as the tab is read again, which may be before the rest ends.
+  await page.route('**/api/me', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await route.continue()
+  })
   await page.getByRole('button', { name: 'Avisar o valor agora' }).click()
   await expect(page.getByText('Agora Ana vê o valor')).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
   await expect(page.getByRole('button', { name: 'Avisar o valor agora' })).toBeHidden()
   await friend.getByRole('link', { name: /^Carla Nogueira/ }).click()
   await friend.reload()
@@ -928,6 +934,7 @@ test('the person also sees the tab, and pays it', async ({ page, browser }) => {
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Ana avisou que pagou' })).toBeVisible()
   await page.getByRole('button', { name: 'Não recebi' }).click()
+  await expect(page.getByText('Ana vai ver que você não encontrou')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Ana avisou que pagou' })).toBeHidden()
   await home('R$930,00')
   await friend.getByRole('button', { name: 'Avisar de novo' }).click()

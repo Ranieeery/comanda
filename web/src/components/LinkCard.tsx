@@ -51,11 +51,19 @@ export function LinkCard({ person, now, notify }: Props) {
 /** Without knowing it, the owner would think that the person already saw how much it is. */
 function Hiding({ person: { id, name, link }, now, notify }: Props) {
   const show = useShowAmounts()
+  async function tell() {
+    try {
+      await show.mutateAsync({ person: id, today: now })
+    } catch {
+      return // shown below
+    }
+    notify({ text: `Agora ${name} vê o valor` })
+  }
   return (
     <>
       <p>{name} prefere ver o valor só quando a fatura fechar, em {dayName(link!.shows_on!, now)}.</p>
       {show.error && <Problem text={explain(show.error, { 404: 'Ela já não está ligada.' })} />}
-      <button className="btn quiet" disabled={show.isPending} onClick={() => show.mutate({ person: id, today: now }, { onSuccess: () => notify({ text: `Agora ${name} vê o valor` }) })}>Avisar o valor agora</button>
+      <button className="btn quiet" disabled={show.isPending} onClick={() => void tell()}>Avisar o valor agora</button>
     </>
   )
 }

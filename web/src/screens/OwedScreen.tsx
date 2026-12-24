@@ -187,11 +187,19 @@ function NoticesOff({ notify }: { notify: Props['notify'] }) {
 
 function Waiting({ tab, notify }: { tab: Owed; notify: Props['notify'] }) {
   const drop = useDropClaim()
+  async function submit() {
+    try {
+      await drop.mutateAsync(tab.id)
+    } catch {
+      return // shown below
+    }
+    notify({ text: 'Aviso apagado' })
+  }
   return (
     <section className="card">
       <div className="head">
         <h2>Esperando {tab.name} confirmar</h2>
-        <button className="link" disabled={drop.isPending} onClick={() => drop.mutate(tab.id, { onSuccess: () => notify({ text: 'Aviso apagado' }) })}>Apagar aviso</button>
+        <button className="link" disabled={drop.isPending} onClick={() => void submit()}>Apagar aviso</button>
       </div>
       <p className="num">{money(tab.claim!.amount_cents)}</p>
       {drop.error && <Problem text={explain(drop.error)} />}

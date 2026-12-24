@@ -25,11 +25,14 @@ export function ClaimCards({ people, now, notify }: Props) {
 function ClaimCard({ person, received, notify }: { person: Person; received: () => void; notify: Props['notify'] }) {
   const answer = useAnswerClaim()
   const claim = person.link!.claim!
-  const refuse = () =>
-    answer.mutate(
-      { person: person.id, id: claim.id, received: false, account_id: null, transaction_id: null, description: '' },
-      { onSuccess: () => notify({ text: `${person.name} vai ver que você não encontrou` }) },
-    )
+  async function refuse() {
+    try {
+      await answer.mutateAsync({ person: person.id, id: claim.id, received: false, account_id: null, transaction_id: null, description: '' })
+    } catch {
+      return // shown below
+    }
+    notify({ text: `${person.name} vai ver que você não encontrou` })
+  }
   return (
     <section className="card">
       <div className="head"><h2>{person.name} avisou que pagou</h2></div>
@@ -38,7 +41,7 @@ function ClaimCard({ person, received, notify }: { person: Person; received: () 
       {answer.error && <Problem text={explain(answer.error, claimProblems)} />}
       <div className="two">
         <button className="btn" onClick={received}>Recebi</button>
-        <button className="btn quiet" disabled={answer.isPending} onClick={refuse}>Não recebi</button>
+        <button className="btn quiet" disabled={answer.isPending} onClick={() => void refuse()}>Não recebi</button>
       </div>
     </section>
   )
