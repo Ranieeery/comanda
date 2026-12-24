@@ -223,8 +223,10 @@ export const usePush = () =>
 export const useNotices = () =>
   useChange(async (key: string | null) => {
     if (key === null) {
-      await send(api.DELETE('/api/push'))
+      // The browser first: usePush gives to the service whatever the browser has, so in the other
+      // order a screen that reads it in between would turn them on again.
       await unsubscribe()
+      await send(api.DELETE('/api/push'))
       return true
     }
     const here = await subscribe(key)

@@ -127,7 +127,7 @@ test('notifications', async ({ page, context }) => {
   await signIn(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
   await open(page, 'Ajustes')
-  const on = page.getByRole('button', { name: 'Ligar neste aparelho' })
+  const on = page.getByRole('button', { name: 'Ligar neste aparelho', exact: true }) // the other name contains it
   const off = page.getByRole('button', { name: 'Desligar neste aparelho' })
   await on.click()
   await expect(page.getByText('Não consegui ligar os avisos.')).toBeVisible()
@@ -149,9 +149,20 @@ test('notifications', async ({ page, context }) => {
   const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}: ${n.body} ${n.data}`))
   await expect.poll(shown).toEqual(['Vence amanhã: Aluguel /#saidas'])
 
+  // The screen reads it again as soon as the service forgot the device, which must not bring it back.
+  await page.route('**/api/push', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    const response = await route.fetch()
+    const read = page.waitForResponse((r) => r.url().endsWith('/api/push') && r.request().method() === 'GET')
+    await comeBack(page)
+    await read
+    await page.waitForTimeout(300) // for what the screen does with it
+    await route.fulfill({ response })
+  })
   await off.click()
   await expect(on).toBeVisible()
   expect(await state()).toBeNull()
+  await page.unroute('**/api/push')
   await on.click()
   await expect(off).toBeVisible()
   await page.getByRole('button', { name: 'Sair' }).click()
