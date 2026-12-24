@@ -23,8 +23,9 @@ export function paceOf(cycle: Cycle, transactions: Transaction[], now: string): 
   const daily = Array<number>(last + 1).fill(0)
   let later = 0
   for (const t of transactions) {
-    // The same rule of the service: neither an instalment nor a fixed expense that still exists.
-    if (!isSpending(t) || t.installment || cycle.fixed.some((f) => f.id === t.fixed_id)) continue
+    // The same rule of the service: neither an instalment, nor a fixed expense that still exists, nor
+    // what a goal pays.
+    if (!isSpending(t) || t.installment || t.goal_id || cycle.fixed.some((f) => f.id === t.fixed_id)) continue
     const day = Math.max(daysBetween(cycle.from, t.date), 0) // the bank may bring some from before
     if (day > last && cycle.current) later -= ownCents(t)
     else daily[Math.min(day, last)]! -= ownCents(t)

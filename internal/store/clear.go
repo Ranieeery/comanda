@@ -31,6 +31,10 @@ func (s *Store) ClearRecords(ctx context.Context, userID uuid.UUID) error {
 			`WITH gone AS (DELETE FROM plans WHERE user_id = $1 RETURNING id)
 				INSERT INTO deleted (user_id, id) SELECT $1, id FROM gone ON CONFLICT DO NOTHING`,
 			`DELETE FROM imports WHERE user_id = $1`,
+			// The goals go back to what the user already had before using the app.
+			`DELETE FROM goal_moves WHERE user_id = $1`,
+			`DELETE FROM goals WHERE user_id = $1 AND ended`,
+			`UPDATE users SET goals_seen = NULL WHERE id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, sql, userID); err != nil {
 				return err

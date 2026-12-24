@@ -119,6 +119,16 @@ consulta soma os lançamentos de novo, então uma correção vale em todo lugar 
   passam a valer.
 - **Hoje** vem do aparelho, que sabe onde a pessoa está.
 
+## Metas
+
+- **O que fica gravado:** a meta, com o que a pessoa já tinha, e cada confirmação em `goal_moves`. Uma
+  confirmação que mexe em várias metas tem um só ID e vale inteira ou não vale.
+- **Sem meta** é a soma do que foi guardado nos ciclos que já fecharam, menos o que foi posto nas metas.
+- **Gasto pago por uma meta:** `transactions.goal_id`, ou `plans.goal_id` para a compra parcelada inteira. O
+  ciclo o ignora, e a fatura e o limite não.
+- **Meta excluída** continua no banco com `ended`, para o que ela pagou seguir fora dos ciclos.
+- `users.goals_seen` guarda o último ciclo sobre o qual a pessoa já decidiu.
+
 ## Comandas
 
 - **Parte de cada pessoa:** a tabela `shares` guarda, por lançamento, só a parte dos outros. O resto

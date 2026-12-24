@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Cycle, Fixed, Plan, Transaction } from '../api/client'
+import type { Cycle, Fixed, Goal, Goals, Plan, Transaction } from '../api/client'
 import { explainGap } from './check'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
+import { asks, cyclesUntil, lacking, percent, perCycle, planOf, room, savedIn } from './goals'
 import { setHidden } from './hidden'
 import { firstOf, invoicesOf } from './invoices'
 import { amount, money, roughly, typedCents } from './money'
@@ -66,7 +67,7 @@ describe('dates', () => {
 describe('summary', () => {
   const spend = (cents: number, category: string | null = null, kind?: Transaction['kind']): Transaction => ({
     id: '', account_id: '', category_id: category, date: '2026-12-01', amount_cents: cents, description: '',
-    kind: kind ?? (cents < 0 ? 'expense' : 'income'), fixed_id: null, person_id: null, shares: [], installment: null, expected: false,
+    kind: kind ?? (cents < 0 ? 'expense' : 'income'), fixed_id: null, goal_id: null, person_id: null, shares: [], installment: null, expected: false,
   })
   const market = { id: 'a', name: 'Mercado', icon: 'cart' as const }
   it('adds up each category, without what came in', () => {
@@ -110,7 +111,7 @@ describe('summary', () => {
 describe('pace', () => {
   const spend = (date: string, cents: number, more: Partial<Transaction> = {}): Transaction => ({
     id: '', account_id: '', category_id: null, date, amount_cents: -cents, description: '', kind: cents > 0 ? 'expense' : 'refund',
-    fixed_id: null, person_id: null, shares: [], installment: null, expected: false, ...more,
+    fixed_id: null, goal_id: null, person_id: null, shares: [], installment: null, expected: false, ...more,
   })
   // Ten days, and R$ 100,00 for occasional spending.
   const cycle = (occasional: number, more: Partial<Cycle> = {}) =>
@@ -123,6 +124,7 @@ describe('pace', () => {
       spend('2026-12-03', 5000, { fixed_id: 'rent' }),
       spend('2026-12-03', 5000, { installment: { plan_id: 'p', number: 1, count: 2 } }),
       spend('2026-12-03', 300, { fixed_id: 'one that no longer exists' }),
+      spend('2026-12-03', 5000, { goal_id: 'trip' }),
       spend('2026-12-09', 700), // still to come
       spend('2026-12-01', 5000, { kind: 'transfer' }),
     ]
@@ -138,6 +140,50 @@ describe('pace', () => {
     expect(paceOf(cycle(500, { left_cents: -500 }), [], '2026-12-02')).toBeNull()
     expect(paceOf(cycle(0, { current: false }), [], '2026-11-20')).toBeNull()
     expect(paceOf(cycle(500, { current: false }), [spend('2026-12-10', 500)], '2027-01-20')!.spent).toHaveLength(10)
+  })
+})
+
+describe('goals', () => {
+  const goal = (more: Partial<Goal> = {}) =>
+    ({ id: 'trip', target_cents: 360_000, due: '2027-07', start_cents: 70_000, saved_cents: 180_000, used_cents: 40_000, cycles: [], uses: [], ...more }) as Goal
+  const goals = (more: Partial<Goals> = {}): Goals => ({ cycle: '2027-01', by_card: true, free_cents: 95_000, closed: null, goals: [goal()], ...more })
+  it('counts what it already paid as part of the way', () => {
+    expect([lacking(goal()), percent(goal())]).toEqual([140_000, 61])
+    expect([lacking(goal({ saved_cents: 400_000 })), percent(goal({ saved_cents: 400_000 }))]).toEqual([0, 100])
+    expect(percent(goal({ saved_cents: 319_999, used_cents: 0, target_cents: 320_000 }))).toBe(99) // not yet
+    expect(savedIn(goals())).toBe(275_000)
+  })
+  it('says what to put in each cycle until the month of the goal', () => {
+    expect(cyclesUntil('2027-07', goals())).toBe(7)
+    expect(cyclesUntil('2027-07', goals({ by_card: false }))).toBe(8) // the same cycle is December
+    expect(perCycle(140_000, 7)).toBe(20_000)
+    expect(perCycle(100_001, 3)).toBe(33_400) // whole reais, and never late because of the cents
+    expect(planOf(goal(), goals())).toEqual({ each: 20_000, put: 0, late: false, next: 20_000 })
+  })
+  it('asks only for the rest of this cycle, and does not ask again after it', () => {
+    const put = (cents: number) => goal({ saved_cents: 180_000 + cents, cycles: [{ cycle: '2026-12', amount_cents: 5 }, { cycle: '2027-01', amount_cents: cents }] })
+    expect(planOf(put(5000), goals())).toMatchObject({ each: 20_000, next: 15_000 })
+    expect(planOf(put(20_000), goals())).toMatchObject({ each: 20_000, next: 0 })
+    expect(planOf(put(50_000), goals())).toMatchObject({ next: 0 })
+    expect(planOf(goal({ due: '2027-01', target_cents: 220_050 }), goals())).toMatchObject({ each: 100, next: 50 }) // no more than it needs
+  })
+  it('has no plan without a month, when it is complete, or a late one', () => {
+    expect(planOf(goal({ due: null }), goals())).toBeNull()
+    expect(planOf(goal({ saved_cents: 320_000 }), goals())).toBeNull()
+    expect(planOf(goal({ due: '2026-12' }), goals())).toMatchObject({ late: true })
+  })
+  it('takes more only while something is lacking, or to cover what it paid without having', () => {
+    expect(room(goal())).toBe(140_000)
+    expect(room(goal({ target_cents: 1000, saved_cents: -500, used_cents: 5000 }))).toBe(500)
+    expect(room(goal({ target_cents: 1000 }))).toBeLessThanOrEqual(0)
+  })
+  it('asks about a cycle once, and never someone without goals', () => {
+    const closed = { cycle: '2026-12', save_cents: 1, left_cents: 1, seen: false }
+    expect(asks(goals({ closed }))).toBe(true)
+    expect(asks(goals({ closed: { ...closed, seen: true } }))).toBe(false)
+    expect(asks(goals({ closed: { ...closed, seen: true }, free_cents: -1 }))).toBe(true)
+    expect(asks(goals({ closed, free_cents: -1, goals: [] }))).toBe(false)
+    expect(asks(goals())).toBe(false)
   })
 })
 

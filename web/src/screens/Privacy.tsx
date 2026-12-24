@@ -75,7 +75,7 @@ const erasures = {
     title: 'Limpar lançamentos',
     word: 'limpar',
     text: 'Apaga todos os lançamentos, parcelas e importações, o que está nas comandas e os ciclos anteriores.',
-    stays: 'Ficam as contas, as categorias, as pessoas, a renda, o valor a guardar e os gastos fixos.',
+    stays: 'Ficam as contas, as categorias, as pessoas, a renda, o valor a guardar e os gastos fixos. As metas voltam ao que tinham no começo.',
     button: 'Limpar para sempre',
   },
   user: {

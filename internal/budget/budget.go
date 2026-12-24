@@ -20,6 +20,7 @@ type Entry struct {
 	Installment bool
 	Expected    bool
 	FixedID     *uuid.UUID
+	FromGoal    bool // paid with what was saved before, so it takes nothing from the cycle
 }
 
 // own is the part of the user.
@@ -79,6 +80,7 @@ func Sum(entries []Entry, cycle date.Month, calendar Calendar, fixed []Fixed) (T
 			continue
 		}
 		switch f := known(byID, e.FixedID); {
+		case e.FromGoal:
 		case e.Installment:
 			t.Installments -= e.own()
 		case f != nil:

@@ -52,6 +52,7 @@ func New(db *store.Store, opts Options) http.Handler {
 	s.ledgerRoutes(mux)
 	s.importRoutes(mux)
 	s.budgetRoutes(mux)
+	s.goalRoutes(mux)
 	s.peopleRoutes(mux)
 	s.pushRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

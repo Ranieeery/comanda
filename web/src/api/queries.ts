@@ -7,7 +7,7 @@ import { clearOutbox, deliver, type Delivery, redeliver, useMissing } from '../o
 import { askKey, createKey, lockApp, openApp } from '../offline/lock'
 import { canNotify, subscribe, subscription, unsubscribe } from '../offline/push'
 import { forgetData } from '../offline/saved'
-import { type Account, api, ApiError, type Category, type Cycle, type CyclePlan, type FixedInput, type NewImport, type NewTransaction, send, type User } from './client'
+import { type Account, api, ApiError, type Category, type Cycle, type CyclePlan, type FixedInput, type GoalInput, type NewImport, type NewTransaction, send, type User } from './client'
 
 /** Goes back to the sign-in screen, without the data of who was there. */
 export function forgetUser() {
@@ -200,6 +200,17 @@ export const useUpdateFixed = () =>
   useChange(({ id, ...body }: FixedInput & { id: string }) => send(api.PUT('/api/fixed/{id}', { params: { path: { id } }, body })))
 export const useEndFixed = () =>
   useChange(({ id, from }: { id: string; from: string }) => send(api.DELETE('/api/fixed/{id}', { params: { path: { id }, query: { from } } })))
+
+/** What was saved, and what for. */
+export const useGoals = (today: string) =>
+  useQuery({ queryKey: ['goals'], queryFn: () => send(api.GET('/api/goals', { params: { query: { today } } })) })
+export const useCreateGoal = () => useChange((body: GoalInput & { id: string }) => send(api.POST('/api/goals', { body })))
+export const useUpdateGoal = () =>
+  useChange(({ id, ...body }: GoalInput & { id: string }) => send(api.PUT('/api/goals/{id}', { params: { path: { id } }, body })))
+export const useDeleteGoal = () => useChange((id: string) => send(api.DELETE('/api/goals/{id}', { params: { path: { id } } })))
+export const useMoveGoals = () =>
+  useChange((body: { id: string; today: string; moves: { goal_id: string; amount_cents: number }[] }) => send(api.POST('/api/goals/moves', { body })))
+export const useLeaveWithoutGoal = () => useChange((cycle: string) => send(api.PUT('/api/goals/seen', { body: { cycle } })))
 
 /** Everyone with a tab, and what each one owes. */
 export const usePeople = (today: string) =>

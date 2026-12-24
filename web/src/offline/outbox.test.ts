@@ -183,5 +183,7 @@ describe('the cycle with what is waiting', () => {
     expect(on({ kind: 'refund', amount_cents: 700 })).toMatchObject({ left_cents: 100_700, cards: [{ invoice_cents: -700, free_cents: 500_700 }] })
     expect(on({ date: '2026-12-25' })).toMatchObject({ left_cents: 100_000, cards: [{ invoice_cents: 0, future_cents: 1000, free_cents: 499_000 }] })
     expect(on({ kind: 'transfer' })).toEqual(cycle)
+    // A goal pays with what was saved before, but the card is still charged.
+    expect(on({ goal_id: 'trip' })).toMatchObject({ left_cents: 100_000, totals: cycle.totals, cards: [{ invoice_cents: 1000, free_cents: 499_000 }] })
   })
 })

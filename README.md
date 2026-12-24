@@ -20,6 +20,7 @@ the phone without a connection, and the data can be exported or deleted. See the
 - **Installments:** what is coming, when each plan ends and how much it frees per month.
 - **Tabs with other people:** assign all or part of a purchase to someone and track what they
   owe you, installment by installment.
+- **Goals:** decide, when a cycle ends, what the money you saved is for.
 - **Bank import:** Nubank OFX files, card and account, reviewed before anything is saved.
 - **Notifications:** the day before something falls due, and when someone is late.
 - **Offline entry:** record a purchase without a connection and sync it later.

@@ -129,6 +129,10 @@ func TestClearingKeepsWhatWasSetUp(t *testing.T) {
 	bought := ana.post("/api/transactions", with(purchase(card.ID, "2026-12-10", -1000, "Jantar"), "shares", []fields{share(leo, 500)}))
 	ana.post("/api/transactions", with(purchase(bank.ID, "2026-12-11", -150000, "Aluguel"), "fixed_id", rent))
 	plan := ana.post("/api/plans", fields{"id": uuid.New(), "account_id": card.ID, "date": "2026-12-01", "total_cents": -300, "description": "Fone", "count": 3})
+	trip, gone := ana.goal("Viagem", 360000, 7000, nil), ana.goal("Notebook", 1000, 500, nil)
+	ana.move(noContent, "2026-12-20", to(trip, 100), to(gone, 100))
+	ana.post("/api/transactions", with(purchase(card.ID, "2026-12-12", -50, "Pousada"), "goal_id", gone))
+	ana.want(noContent, "DELETE", "/api/goals/"+gone.String())
 	ana.importFile(statementFile(t, "card.ofx"))
 	other := bia.account("checking", "Conta da Bia")
 	bia.post("/api/transactions", purchase(other.ID, "2026-12-10", -1, "Compra da Bia"))
@@ -149,7 +153,7 @@ func TestClearingKeepsWhatWasSetUp(t *testing.T) {
 	exec(t, admin, `UPDATE sessions SET created_at = now()`)
 	ana.want(noContent, "DELETE", "/api/records")
 
-	for _, table := range []string{"transactions", "plans", "shares", "imports", "import_entries"} {
+	for _, table := range []string{"transactions", "plans", "shares", "imports", "import_entries", "goal_moves"} {
 		if n := rows(table); n != 0 {
 			t.Errorf("%d rows in %s", n, table)
 		}
@@ -168,6 +172,9 @@ func TestClearingKeepsWhatWasSetUp(t *testing.T) {
 	now := ana.cycle("today=" + today)
 	if now.Plan == nil || now.Plan.IncomeCents != 480000 || now.Totals.Fixed != 160000 || now.Totals.Occasional != 0 {
 		t.Errorf("the current cycle: %+v %+v", now.Plan, now.Totals)
+	}
+	if got := ana.goals(today); got.FreeCents != 0 || got.Closed != nil || len(got.Goals) != 1 || got.Goals[0].SavedCents != 7000 {
+		t.Errorf("the goals: %+v", got)
 	}
 	if n := count(t, db, `SELECT count(*) FROM budgets WHERE user_id = $1`, id); n != 2 {
 		t.Errorf("%d plans, and the one of 2090 should also be there", n)

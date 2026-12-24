@@ -242,12 +242,14 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 		problem(w, http.StatusGone, err.Error())
 	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse),
 		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest), errors.Is(err, store.ErrBadClosing),
-		errors.Is(err, store.ErrPersonInUse), errors.Is(err, store.ErrTabOpen):
+		errors.Is(err, store.ErrPersonInUse), errors.Is(err, store.ErrTabOpen), errors.Is(err, store.ErrNotEnough):
 		problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrUnknownAccount):
 		invalid{"account_id": "does not exist"}.answered(w)
 	case errors.Is(err, store.ErrUnknownFixed):
 		invalid{"fixed_id": "does not exist"}.answered(w)
+	case errors.Is(err, store.ErrUnknownGoal):
+		invalid{"goal_id": "does not exist"}.answered(w)
 	case errors.Is(err, store.ErrUnknownPerson):
 		invalid{"person_id": "does not exist"}.answered(w)
 	case errors.Is(err, store.ErrNoDueDay):

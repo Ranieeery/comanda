@@ -58,6 +58,7 @@ type TransactionInput struct {
 	Kind        string         `json:"kind"`         // see package statement
 	Description string         `json:"description"`
 	FixedID     *uuid.UUID     `json:"fixed_id"`  // the fixed expense that it pays
+	GoalID      *uuid.UUID     `json:"goal_id"`   // whose money pays it, instead of the cycle
 	PersonID    *uuid.UUID     `json:"person_id"` // who gave back the money of a repayment
 	Shares      []budget.Share `json:"shares"`    // the parts of other people. An edit without them keeps the ones that exist.
 }
@@ -131,7 +132,7 @@ const selectShares = `coalesce((SELECT jsonb_agg(jsonb_build_object('person_id',
 
 const selectTransactions = `
 	SELECT t.id, t.account_id, t.category_id, t.date, t.amount_cents, t.kind, t.description, t.expected, t.plan_id, t.installment, p.count,
-		t.fixed_id, t.cycle, t.person_id, ` + selectShares + `
+		t.fixed_id, coalesce(t.goal_id, p.goal_id), t.cycle, t.person_id, ` + selectShares + `
 	FROM transactions t LEFT JOIN plans p ON p.user_id = t.user_id AND p.id = t.plan_id
 	WHERE t.user_id = $1 `
 
@@ -139,7 +140,7 @@ func scanTransaction(row pgx.CollectableRow) (t Transaction, err error) {
 	var plan *uuid.UUID
 	var number, count *int
 	err = row.Scan(&t.ID, &t.AccountID, &t.CategoryID, &t.Date, &t.AmountCents, &t.Kind, &t.Description, &t.Expected, &plan, &number, &count,
-		&t.FixedID, &t.cycle, &t.PersonID, &t.Shares)
+		&t.FixedID, &t.GoalID, &t.cycle, &t.PersonID, &t.Shares)
 	if plan != nil {
 		t.Installment = &Installment{PlanID: *plan, Number: *number, Count: *count}
 	}
@@ -181,9 +182,10 @@ func (s *Store) CreateTransaction(ctx context.Context, userID, id uuid.UUID, t T
 			return err
 		}
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, kind, description, store, fixed_id, person_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (user_id, id) DO NOTHING`,
-			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description), t.FixedID, payer(t.Kind, t.PersonID))
+			INSERT INTO transactions (user_id, id, account_id, category_id, date, amount_cents, kind, description, store, fixed_id, person_id, goal_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $12::uuid IS NULL THEN $10::uuid END, $11, $12) ON CONFLICT (user_id, id) DO NOTHING`,
+			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description), t.FixedID, payer(t.Kind, t.PersonID),
+			payingGoal(t.Kind, t.GoalID))
 		if err != nil {
 			return err
 		}
@@ -210,13 +212,15 @@ func (s *Store) UpdateTransaction(ctx context.Context, userID, id uuid.UUID, t T
 		if _, err := tx.Exec(ctx, `
 			UPDATE transactions
 			SET account_id = $3, category_id = $4, date = $5, amount_cents = $6, kind = $7, description = $8, updated_at = now(),
-				fixed_id = CASE WHEN plan_id IS NULL THEN $10::uuid END, person_id = $11,
+				fixed_id = CASE WHEN plan_id IS NULL AND $12::uuid IS NULL THEN $10::uuid END, person_id = $11,
+				goal_id = CASE WHEN plan_id IS NULL THEN $12::uuid END,
 				cycle = CASE WHEN date = $5 AND account_id = $3 THEN cycle END, -- another day decides again
 				-- The name given by the bank keeps identifying the store.
 				store = CASE WHEN description = $8 OR EXISTS (SELECT FROM import_entries e WHERE e.user_id = $1 AND e.transaction_id = $2)
 					THEN store ELSE $9 END
 			WHERE user_id = $1 AND id = $2`,
-			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description), t.FixedID, payer(t.Kind, t.PersonID)); err != nil {
+			userID, id, t.AccountID, t.CategoryID, t.Date, t.AmountCents, t.Kind, t.Description, statement.Store(t.Description), t.FixedID, payer(t.Kind, t.PersonID),
+			payingGoal(t.Kind, t.GoalID)); err != nil {
 			return err
 		}
 		if t.Shares == nil && (t.Kind == statement.Expense || t.Kind == statement.Refund) {
@@ -224,6 +228,11 @@ func (s *Store) UpdateTransaction(ctx context.Context, userID, id uuid.UUID, t T
 		}
 		if err := t.people(ctx, tx, userID, id); err != nil {
 			return err
+		}
+		if before.Installment != nil { // the goal pays the whole purchase
+			if _, err := tx.Exec(ctx, `UPDATE plans SET goal_id = $3 WHERE user_id = $1 AND id = $2`, userID, before.Installment.PlanID, payingGoal(t.Kind, t.GoalID)); err != nil {
+				return err
+			}
 		}
 		if stored, err = transaction(ctx, tx, userID, id); err != nil || stored.Installment == nil {
 			return err
@@ -360,6 +369,8 @@ func known(err error) error {
 		return ErrUnknownAccount
 	case "transactions_user_id_person_id_fkey", "shares_user_id_person_id_fkey":
 		return ErrUnknownPerson
+	case "transactions_user_id_goal_id_fkey", "plans_user_id_goal_id_fkey", "goal_moves_user_id_goal_id_fkey":
+		return ErrUnknownGoal
 	case "transactions_user_id_fixed_id_fkey":
 		return ErrUnknownFixed
 	case "transactions_user_id_category_id_fkey", "fixed_expenses_user_id_category_id_fkey":

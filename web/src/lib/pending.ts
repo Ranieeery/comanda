@@ -33,7 +33,7 @@ function add(cycle: Cycle, entry: Delivery): Cycle {
           future_cents: card.future_cents + sign * (each * (count - current) + (date < card.closes ? 0 : whole)),
           free_cents: card.free_cents === null ? null : card.free_cents - sign * (whole + each * (count - current)),
         })
-  if (date > cycle.to) return { ...cycle, cards }
+  if (date > cycle.to || entry.body.goal_id) return { ...cycle, cards }
 
   const totals = { ...cycle.totals }
   const paid = plan ? undefined : cycle.fixed.find((f) => f.id === entry.body.fixed_id)

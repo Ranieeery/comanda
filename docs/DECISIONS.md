@@ -143,3 +143,13 @@ aparelho, não há atestado para conferir, e o que sobra cabe em um arquivo.
 **Por quê:** emoji muda de desenho em cada aparelho e pesa mais que os números. Com a cor no ícone, é um
 toque só, e ninguém monta uma combinação ilegível. O banco guarda só o nome do ícone, então mudar o
 desenho ou a cor não mexe nos dados. Um ícone novo precisa entrar no contrato, no servidor e no app.
+
+### D27. O dinheiro só vai para uma meta com confirmação
+**Descartado:** dividir sozinho o que foi guardado, por ordem de prioridade ou por um valor fixo de cada meta.
+**Por quê:** uma meta é uma escolha da pessoa, e o app mudaria valores que ela não pediu. Sem divisão automática
+também não é preciso decidir quem perde quando falta. Em troca, é um passo a mais por ciclo, que o início lembra.
+
+### D28. "Sem meta" é calculado, e uma meta excluída fica no banco
+**Descartado:** gravar o saldo guardado, e apagar a meta de vez.
+**Por quê:** o saldo sai dos ciclos que já fecharam, como tudo no app (D20), então corrigir uma compra antiga o
+corrige. Se a meta sumisse do banco, o que ela pagou voltaria a pesar nos ciclos, e o "posso gastar" mudaria.

@@ -5,7 +5,7 @@ import {
   useCreateAccount, useCreateCategory, useDeleteAccount, useDeleteCategory, useRenameAccount, useSetCard, useUpdateCategory,
 } from '../api/queries'
 import { Dialog, Problem } from './Dialog'
-import { categoryIcons, Tile } from './icons'
+import { IconField } from './IconField'
 import { MoneyField } from './MoneyField'
 import type { ToastMessage } from './Toast'
 
@@ -110,17 +110,7 @@ export function NameDialog({ kind, item, preset, close, saved, notify }: Props) 
         <span>Nome</span>
         <input data-focus="" maxLength={60} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      {kind === 'category' && (
-        <fieldset className="chips icons">
-          <legend>Ícone e cor</legend>
-          {(Object.keys(categoryIcons) as Category['icon'][]).map((value) => (
-            <label key={value}>
-              <input type="radio" name="icon" aria-label={categoryIcons[value].label} checked={icon === value} onChange={() => setIcon(value)} />
-              <Tile category={value} />
-            </label>
-          ))}
-        </fieldset>
-      )}
+      {kind === 'category' && <IconField icon={icon} change={setIcon} />}
       {isCard && (
         <>
           <div className="two">

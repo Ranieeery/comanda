@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { ApiError, type Kind, type Transaction } from '../api/client'
 import {
-  suggest, useAccounts, useCategories, useCycle, useDeleteTransaction, useDeliver, usePeople, useRestoreTransaction, useUpdateTransaction,
+  suggest, useAccounts, useCategories, useCycle, useDeleteTransaction, useDeliver, useGoals, usePeople, useRestoreTransaction, useUpdateTransaction,
 } from '../api/queries'
 import { leftAfter } from '../lib/cycle'
 import { explain } from '../lib/errors'
@@ -15,8 +15,8 @@ import { withPerson } from './ShareDialog'
 import { ShareFields } from './ShareFields'
 import type { ToastMessage } from './Toast'
 
-/** Where to start, when the form is opened from a tab. */
-export type Preset = { kind: 'expense' | 'repayment'; person: string; cents: number }
+/** Where to start, when the form is opened from a tab or a goal. */
+export type Preset = { kind: 'expense' | 'repayment'; cents: number; person?: string; goal?: string }
 
 type Props = {
   transaction?: Transaction
@@ -35,6 +35,7 @@ const problems = {
   category_id: 'Esta categoria foi excluída. Escolha outra.',
   date: 'Use uma data entre 2000 e 2099.',
   fixed_id: 'Este gasto fixo foi excluído. Escolha outro.',
+  goal_id: 'Esta meta foi excluída. Escolha outra.',
   person_id: 'Esta comanda foi excluída. Escolha outra.',
   description: 'A descrição tem algum caractere inválido.',
   total_cents: 'O valor é pequeno demais para tantas parcelas.',
@@ -47,7 +48,7 @@ const places: Record<Kind, string> = { expense: 'Onde foi', income: 'De onde vei
 function initial(transaction?: Transaction, draft?: Pending) {
   if (transaction) return { ...transaction, count: 1, current: 1 }
   if (!draft) return undefined
-  const empty = { fixed_id: null, person_id: null, category_id: null, shares: [], kind: 'expense' as Kind, count: 1, current: 1 }
+  const empty = { fixed_id: null, goal_id: null, person_id: null, category_id: null, shares: [], kind: 'expense' as Kind, count: 1, current: 1 }
   if (draft.kind === 'transaction') return { ...empty, ...draft.body }
   return { ...empty, ...draft.body, amount_cents: draft.body.total_cents }
 }
@@ -57,6 +58,7 @@ export function TransactionDialog({ transaction, preset, draft, quiet, user, now
   const categories = useCategories().data
   const cycle = useCycle(now).data
   const people = usePeople(now).data
+  const goals = useGoals(now).data?.goals
   const [start] = useState(() => initial(transaction, draft))
   const [cents, setCents] = useState(Math.abs(start?.amount_cents ?? preset?.cents ?? 0))
   const [kind, setKind] = useState<Kind>(start?.kind ?? preset?.kind ?? 'expense')
@@ -69,11 +71,12 @@ export function TransactionDialog({ transaction, preset, draft, quiet, user, now
   const [chosenAccount, setAccount] = useState(start?.account_id)
   const [chosenCategory, setCategory] = useState(start?.category_id ?? '')
   const [chosenFixed, setFixed] = useState(start?.fixed_id ?? '')
+  const [chosenGoal, setGoal] = useState(start?.goal_id ?? preset?.goal ?? '')
   const [date, setDate] = useState(start?.date ?? now)
   const [chosenCount, setCount] = useState(start?.count ?? 1)
   const [chosenCurrent, setCurrent] = useState(start?.current ?? 1)
   const [chosenSplit, setSplit] = useState<Split>(() =>
-    start ? splitOf(start.shares ?? [], Math.abs(start.amount_cents)) : preset?.kind === 'expense' ? { mode: 'other', people: [{ id: preset.person }] } : mine)
+    start ? splitOf(start.shares ?? [], Math.abs(start.amount_cents)) : preset?.kind === 'expense' && preset.person ? { mode: 'other', people: [{ id: preset.person }] } : mine)
   const [payer, setPayer] = useState(start?.person_id ?? preset?.person ?? '')
   const [hint, setHint] = useState<string | null>(null) // who was last chosen for this store
   const [addingPerson, setAddingPerson] = useState(false)
@@ -112,7 +115,12 @@ export function TransactionDialog({ transaction, preset, draft, quiet, user, now
   const category = !categories || categories.some((c) => c.id === chosenCategory) ? chosenCategory : ''
   const count = kind === 'expense' && !transaction ? chosenCount : 1
   const current = Math.min(chosenCurrent, count)
-  const canBeFixed = !quiet && (kind === 'expense' || kind === 'refund') && count === 1 && !transaction?.installment
+  const canUseGoal = !quiet && (kind === 'expense' || kind === 'refund')
+  const goal = canUseGoal ? goals?.find((g) => g.id === chosenGoal) : undefined
+  // Deleted, but still the one of this transaction. Until the list arrives, trust what was chosen.
+  const goalGone = canUseGoal && !goal && !!chosenGoal && (!goals || chosenGoal === start?.goal_id)
+  const paidByGoal = !!goal || goalGone
+  const canBeFixed = !quiet && !paidByGoal && (kind === 'expense' || kind === 'refund') && count === 1 && !transaction?.installment
   const fixed = canBeFixed ? cycle?.fixed.find((f) => f.id === chosenFixed) : undefined
   const ended = canBeFixed && !fixed && chosenFixed === transaction?.fixed_id && !!chosenFixed // still the one of this transaction
   const split = onlyKnown(chosenSplit, people)
@@ -122,7 +130,7 @@ export function TransactionDialog({ transaction, preset, draft, quiet, user, now
   const from = people?.find((p) => p.id === payer)
   const payerGone = !!people && !from
   const closes = cycle?.cards.find((c) => c.account_id === account)?.closes // another card may be in another cycle
-  const left = !quiet && !start && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, shared: sharedCents(shares), count, current, date, fixed }) : null
+  const left = !quiet && !start && !paidByGoal && kind === 'expense' && cycle && (!closes || closes === cycle.closes) ? leftAfter(cycle, { cents, shared: sharedCents(shares), count, current, date, fixed }) : null
 
   async function remember() {
     if (start || !description.trim() || !date) return
@@ -145,7 +153,7 @@ export function TransactionDialog({ transaction, preset, draft, quiet, user, now
     setMissing(wrong)
     if (wrong || busy) return
     const positive = kind === 'transfer' ? incoming : kind !== 'expense'
-    const shared = { account_id: account!, category_id: kind === 'transfer' || kind === 'repayment' ? null : category || null, date, description: text, shares }
+    const shared = { account_id: account!, category_id: kind === 'transfer' || kind === 'repayment' ? null : category || null, date, description: text, shares, goal_id: paidByGoal ? chosenGoal : null }
     const fixed_id = fixed?.id ?? (ended ? chosenFixed : null)
     const body = { ...shared, fixed_id, person_id: kind === 'repayment' ? payer : null, kind, amount_cents: positive ? cents : -cents }
     all.forEach((m) => m.reset())
@@ -357,6 +365,25 @@ export function TransactionDialog({ transaction, preset, draft, quiet, user, now
           </select>
         </label>
       )}
+      {canUseGoal && (goalGone || !!goals?.length) && (
+        <label className="field">
+          <span>{kind === 'refund' ? 'Volta para uma meta?' : 'Pagar com uma meta?'}</span>
+          <select value={paidByGoal ? chosenGoal : ''} onChange={(e) => setGoal(e.target.value)}>
+            <option value="">Não</option>
+            {goalGone && <option value={chosenGoal}>{goals ? 'Meta excluída' : 'Meta'}</option>}
+            {goals?.map((g) => (
+              <option key={g.id} value={g.id}>{g.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {goal && !start && kind === 'expense' && cents > 0 && (
+        <p className="after">
+          <span>Depois desta compra, a meta fica com</span>
+          <b className={goal.saved_cents < cents - sharedCents(shares) ? 'over' : undefined}>{money(goal.saved_cents - cents + sharedCents(shares))}</b>
+        </p>
+      )}
+      {goal && <p className="soft">{count > 1 || transaction?.installment ? 'A meta paga a compra inteira.' : 'O dinheiro sai da meta.'} O que você pode gastar não muda.</p>}
       {left !== null && (
         <p className="after">
           <span>Depois desta compra, posso gastar</span>

@@ -6,6 +6,8 @@ import { money, roughly } from '../lib/money'
 import { paceOf } from '../lib/pace'
 import { Icon } from './icons'
 
+const edge = 6.5 // px on each side of the chart, as in styles.css
+
 /** The occasional spending against spending the same every day. */
 export function PaceCard({ cycle, transactions, now }: { cycle: Cycle; transactions: Transaction[]; now: string }) {
   const [touched, setTouched] = useState<number | null>(null)
@@ -23,7 +25,7 @@ export function PaceCard({ cycle, transactions, now }: { cycle: Cycle; transacti
   const steps = spent.map((cents, d) => (d ? `H${x(d)}V${y(cents)}` : `M0 ${y(cents)}`)).join('')
   const follow = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
-    setTouched(Math.max(0, Math.min(last, Math.round(((event.clientX - box.left) / box.width) * (days - 1)))))
+    setTouched(Math.max(0, Math.min(last, Math.round(((event.clientX - box.left - edge) / (box.width - 2 * edge)) * (days - 1)))))
   }
   const until = touched === null || day === last ? (cycle.current ? 'Até hoje' : 'No ciclo') : `Até ${shortDay(shiftDay(cycle.from, day), now)}`
   return (
@@ -44,7 +46,7 @@ export function PaceCard({ cycle, transactions, now }: { cycle: Cycle; transacti
           <path className="real" d={steps} />
           {touched !== null && <path className="cursor" d={`M${x(day)} 0V100`} />}
         </svg>
-        <i style={{ left: `${x(day)}%`, top: `${y(spent[day]!)}%` }} />
+        <i style={{ '--at': x(day) / 100, top: `${y(spent[day]!)}%` } as object} />
       </div>
       <p className="ends" aria-hidden="true">
         <span>{shortDay(cycle.from, now)}</span>

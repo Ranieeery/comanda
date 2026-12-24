@@ -26,6 +26,8 @@ O app deve responder, em 5 segundos:
 | **Limite livre** | Quanto resta do limite do cartão. |
 | **Pessoa** | Alguém que usou seu cartão ou divide um gasto. Não precisa ter conta no app. |
 | **Comanda** | A conta aberta com uma pessoa: o que ela consumiu, o que já pagou e o que deve. |
+| **Meta** | Algo para o que se junta dinheiro, com valor e, se quiser, prazo. |
+| **Sem meta** | O que foi guardado e ainda não tem destino. |
 | **Gasto fixo** | Recorrente, com valor certo ou estimado. |
 | **Gasto parcelado** | Compra dividida em parcelas, uma por ciclo. |
 | **Gasto ocasional** | Todo o resto. |
@@ -55,6 +57,7 @@ renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocas
 - A renda é fixa e o valor a guardar é configurável. Os dois valem a partir do ciclo em que são
   mudados, sem mexer nos anteriores. As entradas lançadas são só informação.
 - Um estorno reduz o tipo de gasto que ele desfaz.
+- O que uma meta paga fica fora, porque esse dinheiro foi guardado antes.
 - Só entra a sua parte de cada gasto. O que está na comanda de outra pessoa fica fora.
 - A compra pesa quando é feita, não quando a fatura vence.
 - Pagamento de fatura e movimento entre contas próprias são transferências, nunca gastos.
@@ -66,7 +69,8 @@ renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocas
 
 - Compara os gastos ocasionais até hoje com gastar o mesmo valor todo dia, do começo ao fim do ciclo.
 - O total é o que sobra da renda depois de guardar, dos gastos fixos e das parcelas.
-- Fixos e parcelas ficam fora, porque já estão comprometidos e caem em dias próprios.
+- Fixos e parcelas ficam fora, porque já estão comprometidos e caem em dias próprios. O que uma meta paga
+  também fica.
 - Não aparece sem renda informada, nem quando não sobra nada para gastos ocasionais.
 
 **Virada do ciclo.** O número recomeça do zero. A sobra soma ao que foi guardado e o estouro
@@ -133,6 +137,24 @@ compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
 - O app sugere o gasto fixo pela última escolha naquela loja ou pelo nome, uma vez por ciclo.
 - Mudar o valor ou encerrar vale do ciclo atual em diante.
 
+### Metas
+
+- A pessoa cria as metas que quiser. Sem nenhuma, o app não pergunta nada sobre o que foi guardado.
+- **Nenhum dinheiro entra ou sai de uma meta sem confirmação.** Criar uma meta também não separa nada. O que
+  a pessoa já tinha antes do app é informado na criação.
+- Quando um ciclo fecha, o que foi guardado de verdade, com a sobra, fica **sem meta**. O início pergunta uma
+  vez se vai para alguma meta, e dá para deixar como está.
+- O estouro do ciclo sai do que ele ia guardar e depois do que está sem meta. Se ainda faltar, o app avisa e
+  a pessoa escolhe de qual meta tirar. Corrigir uma compra antiga refaz essa conta.
+- Um gasto pode ser pago por uma meta. Ele entra no extrato, na categoria e na fatura, mas não muda o "posso
+  gastar". Numa compra parcelada, a meta paga a compra inteira de uma vez.
+- O que a meta já pagou continua contando no caminho dela: usar o dinheiro da viagem na viagem não afasta a
+  meta.
+- Se ela paga mais do que tinha, fica negativa até receber mais. O excesso não vai para o "posso gastar".
+- O prazo é um mês do calendário. O app divide o que falta pelos ciclos até ele, arredonda para reais inteiros
+  e mostra como referência. Não prevê nada para uma meta sem prazo.
+- Excluir uma meta devolve o que ela tem para "sem meta". O que ela já pagou continua fora dos ciclos.
+
 ### Comandas
 
 - Não há limite de pessoas.
@@ -189,7 +211,7 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - Exportar gera um JSON com tudo ou uma planilha CSV com os lançamentos.
 - Limpar os lançamentos serve para recomeçar. Saem os lançamentos, as parcelas, as importações, o que
   está nas comandas e os ciclos anteriores. Ficam as contas, as categorias, as pessoas, os fechamentos,
-  a renda, o valor a guardar e os gastos fixos ainda ativos. A categoria lembrada de cada loja se perde.
+  a renda, o valor a guardar e os gastos fixos ainda ativos. As metas voltam ao que tinham no começo. A categoria lembrada de cada loja se perde.
 - Excluir a conta apaga tudo, inclusive o acesso.
 - Os dois valem na hora e não têm volta. As cópias de segurança cifradas ainda guardam os dados por até
   90 dias.
@@ -206,6 +228,6 @@ A aparência e os padrões estão em [DESIGN.md](DESIGN.md). O que é regra do p
 
 ## Fora da v1
 
-Metas, imposto de renda, investimentos, várias moedas, renda variável,
+Imposto de renda, investimentos, várias moedas, renda variável,
 Open Finance, CSV e histórico anterior à fatura aberta. A ordem está no
 [roadmap](ROADMAP.md#depois-da-v1).

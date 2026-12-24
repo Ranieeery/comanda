@@ -19,6 +19,7 @@ celular sem conexão, e os dados podem ser exportados ou excluídos. Veja o [roa
 - **Parcelas:** o que vem pela frente, quando cada uma acaba e quanto libera por mês.
 - **Comandas:** atribua uma compra, inteira ou em parte, a outra pessoa e acompanhe o que ela
   deve, parcela por parcela.
+- **Metas:** decida, quando o ciclo fecha, para que serve o que você guardou.
 - **Importação:** arquivos OFX do Nubank, do cartão e da conta, com revisão antes de gravar.
 - **Avisos no aparelho:** na véspera de um vencimento e quando uma comanda atrasa.
 - **Lançamento offline:** registre uma compra sem conexão e envie depois.

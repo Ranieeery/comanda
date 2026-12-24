@@ -77,7 +77,7 @@ daqui, amigos podem ser convidados.
 ## Depois da v1
 
 1. [x] Avisos de vencimento e de comanda em atraso
-2. Metas
+2. [x] Metas
 3. CSV de outros bancos
 4. Dados direto do Nubank, quando o MCP dele for liberado (D6)
 5. Amigos ligados às suas comandas

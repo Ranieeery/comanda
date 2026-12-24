@@ -326,7 +326,7 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 		fixed = nil
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, cycle = $8, fixed_id = $9, person_id = $10, expected = false, updated_at = now()
+		UPDATE transactions SET date = $3, amount_cents = $4, store = $5, category_id = $6, kind = $7, cycle = $8, fixed_id = CASE WHEN goal_id IS NULL THEN $9::uuid END, person_id = $10, expected = false, updated_at = now()
 		WHERE user_id = $1 AND id = $2`,
 		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind, cycle, fixed, payer(item.Kind, item.PersonID)); err != nil {
 		return nil, err
@@ -356,8 +356,14 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE transactions SET plan_id = $3, installment = $4 WHERE user_id = $1 AND id = $2`,
-		userID, item.TransactionID, started, item.Installment.Number)
+	if _, err := tx.Exec(ctx, `UPDATE transactions SET plan_id = $3, installment = $4 WHERE user_id = $1 AND id = $2`,
+		userID, item.TransactionID, started, item.Installment.Number); err != nil {
+		return nil, err
+	}
+	// The goal that would pay it pays all of them.
+	_, err = tx.Exec(ctx, `
+		UPDATE plans SET goal_id = (SELECT goal_id FROM transactions WHERE user_id = $1 AND id = $3) WHERE user_id = $1 AND id = $2`,
+		userID, started, item.TransactionID)
 	return before, err
 }
 

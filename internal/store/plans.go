@@ -35,7 +35,8 @@ type PlanInput struct {
 	ID          uuid.UUID      `json:"id"`
 	AccountID   uuid.UUID      `json:"account_id"`
 	CategoryID  *uuid.UUID     `json:"category_id"`
-	Date        date.Date      `json:"date"` // of the current instalment
+	GoalID      *uuid.UUID     `json:"goal_id"` // whose money pays it, instead of the cycles
+	Date        date.Date      `json:"date"`    // of the current instalment
 	TotalCents  int64          `json:"total_cents"`
 	Description string         `json:"description"`
 	Count       int            `json:"count"`
@@ -121,9 +122,9 @@ func (s *Store) CreatePlan(ctx context.Context, userID uuid.UUID, in PlanInput) 
 			return err
 		}
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO plans (user_id, id, account_id, description, store, count) VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO plans (user_id, id, account_id, description, store, count, goal_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (user_id, id) DO NOTHING`,
-			userID, in.ID, in.AccountID, in.Description, statement.Store(in.Description), in.Count)
+			userID, in.ID, in.AccountID, in.Description, statement.Store(in.Description), in.Count, in.GoalID)
 		if err != nil {
 			return err
 		}

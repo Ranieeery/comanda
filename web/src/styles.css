@@ -69,6 +69,7 @@ main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inse
 .caption { font-size: 14px; color: var(--soft); }
 .link { flex: none; font-weight: 500; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); padding-block: 11px; margin-block: -11px; }
 .link:hover { color: var(--ink); }
+.head.wrap { flex-wrap: wrap; row-gap: 4px; }
 .empty { padding: 18px; border-radius: 20px; background: var(--card); display: grid; gap: 16px; }
 .empty.soft { background: none; }
 .card .empty { padding: 4px 0 0; }
@@ -94,15 +95,18 @@ main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inse
 .trend svg { flex: none; }
 .trend.good { background: var(--good-well); color: var(--good); }
 .trend.bad { background: var(--bad-well); color: var(--bad); }
-.pace { position: relative; height: 128px; margin: 22px 6px 0; border-bottom: 1px solid var(--line); touch-action: pan-y; cursor: crosshair; }
+/* The box has room for half of the dot on each side, for when it is on the first or the last day. */
+.pace { position: relative; height: 128px; margin: 22px 0 0; padding-inline: 6.5px; border-bottom: 1px solid var(--line); touch-action: pan-y; cursor: crosshair; }
 .pace svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .pace path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .pace .area { fill: var(--ink); opacity: .08; }
 .pace .real { stroke: var(--ink); stroke-width: 2.5px; }
 .pace .even { stroke: var(--soft); stroke-width: 1.5px; stroke-dasharray: 6 4; }
 .pace .cursor { stroke: var(--mid); stroke-width: 1px; }
-.pace i { position: absolute; width: 13px; height: 13px; margin: -6.5px; border: 2.5px solid var(--card); border-radius: 50%; background: var(--ink); pointer-events: none; }
+.pace i { position: absolute; left: calc(6.5px + (100% - 13px) * var(--at)); width: 13px; height: 13px; margin: -6.5px; border: 2.5px solid var(--card); border-radius: 50%; background: var(--ink); pointer-events: none; }
 .goal { position: absolute; right: 0; transform: translateY(calc(-100% - 5px)); font-size: 14px; color: var(--soft); }
+.pace.still { cursor: default; touch-action: auto; }
+.pace .line { stroke: var(--line); stroke-width: 1.5px; }
 .ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 14px; color: var(--soft); }
 .tip { margin-top: 8px; font-size: 14px; color: var(--soft); min-height: 41px; }
 
@@ -136,6 +140,7 @@ main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inse
 .pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pair + .pair { margin-top: 4px; }
 .pair b:last-child { flex: none; }
+.pair + small { margin-top: 5px; }
 .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--well); }
 .bar i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--ink); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
 .change { flex: none; width: 126px; text-align: end; } /* the same for all, so that the bars compare */
@@ -212,6 +217,7 @@ form .top { margin: 0; }
 .field > span { font-size: 14px; color: var(--soft); }
 .field input, .field select { width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--card); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.page > .two > :only-child { grid-column: 1 / -1; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
 .chips label { position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--well); cursor: pointer; }
 .chips legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--soft); }
@@ -221,6 +227,10 @@ form .top { margin: 0; }
 .chips.icons label { padding: 4px; background: none; }
 .chips.icons label:has(:checked) { background: none; box-shadow: 0 0 0 2.5px var(--ink); }
 .chips label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.part { display: grid; grid-template-columns: 40px 1fr; gap: 6px 12px; align-items: end; }
+.part .tile { margin-bottom: 4px; }
+.part > :nth-child(3) { grid-column: 2; justify-self: start; margin-block: 0; }
+.part small { font-size: 14px; color: var(--soft); }
 .error { color: var(--bad); font-weight: 500; }
 
 .toast-area { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 3; transform: translateX(-50%); }

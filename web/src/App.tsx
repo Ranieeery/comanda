@@ -16,6 +16,7 @@ import { useHidden } from './lib/hidden'
 import { useLocked, watchUse } from './offline/lock'
 import { flush, type Pending, prune, useUnsent } from './offline/outbox'
 import { Budget } from './screens/Budget'
+import { Goals, GoalScreen } from './screens/Goals'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
 import { Invoices } from './screens/Invoices'
@@ -43,7 +44,7 @@ export function App() {
 const titles: Record<Screen, string> = {
   inicio: 'Início', extrato: 'Extrato', faturas: 'Faturas', importar: 'Importar', ajustes: 'Ajustes',
   plano: 'Plano do ciclo', saidas: 'O que sai da conta', ciclos: 'Ciclos anteriores',
-  comandas: 'Comandas', comanda: 'Comanda',
+  comandas: 'Comandas', comanda: 'Comanda', metas: 'Metas', meta: 'Meta',
 }
 
 function SignedIn({ user, readAt }: { user: User; readAt: number }) {
@@ -80,7 +81,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
 
   // The first thing to record is an account.
   const edit = (what: Transaction | Preset | Pending | 'new') => {
-    if (accounts.data?.length === 0 && (what === 'new' || 'person' in what)) setFirstAccount(what)
+    if (accounts.data?.length === 0 && (what === 'new' || 'cents' in what)) setFirstAccount(what)
     else setEditing(what)
   }
 
@@ -105,6 +106,8 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
         )}
         {screen === 'comandas' && <People now={now} notify={setToast} />}
         {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
+        {screen === 'metas' && <Goals now={now} notify={setToast} />}
+        {screen === 'meta' && <GoalScreen key={id} id={id} now={now} notify={setToast} spend={edit} />}
         {screen === 'faturas' && <Invoices key={id} now={now} month={id} go={go} notify={setToast} />}
         {screen === 'importar' && <ImportScreen now={now} notify={setToast} />}
         {screen === 'ajustes' && <Settings user={user} now={now} notify={setToast} />}
@@ -115,7 +118,7 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
       {editing && (
         <TransactionDialog
           transaction={editing !== 'new' && 'id' in editing ? editing : undefined}
-          preset={editing !== 'new' && 'person' in editing ? editing : undefined}
+          preset={editing !== 'new' && 'cents' in editing ? editing : undefined}
           draft={editing !== 'new' && 'body' in editing ? editing : undefined}
           user={user.id}
           now={now}

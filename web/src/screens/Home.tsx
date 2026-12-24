@@ -1,12 +1,14 @@
 import { type ReactNode, useState } from 'react'
 
 import type { Account, Cycle, Transaction } from '../api/client'
-import { useAccounts, useCategories, type useCycle, useMe, usePeople, usePlans, useTransactions } from '../api/queries'
+import { useAccounts, useCategories, type useCycle, useGoals, useMe, usePeople, usePlans, useTransactions } from '../api/queries'
 import { BudgetDialog } from '../components/BudgetDialog'
 import { CardLimit } from '../components/CardLimit'
 import { CategoryList } from '../components/CategoryList'
+import { ClosedCycle } from '../components/ClosedCycle'
 import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
+import { GoalRows } from '../components/GoalRows'
 import { Icon, Tile } from '../components/icons'
 import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
 import { missingIn } from '../components/MissingList'
@@ -17,6 +19,7 @@ import { Slip } from '../components/Slip'
 import type { ToastMessage } from '../components/Toast'
 import { TransactionList } from '../components/TransactionList'
 import { dayName } from '../lib/dates'
+import { savedIn } from '../lib/goals'
 import { firstOf, invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
 import { byCategory, spentIn } from '../lib/summary'
@@ -36,6 +39,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const categories = useCategories()
   const accounts = useAccounts()
   const pending = usePending(useMe().data?.id)
+  const goals = useGoals(now).data
   const [planning, setPlanning] = useState(false)
   const missing = missingIn(usePlans(cycle).data ?? []).length
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
@@ -62,6 +66,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cycle.current && !cycle.plan && accounts.data.length > 0 && (
               <button className="btn" onClick={() => setPlanning(true)}>Calcular quanto posso gastar</button>
             )}
+            {cycle.current && goals && <ClosedCycle goals={goals} now={now} notify={notify} />}
             {cycle.current && missing > 0 && (
               <div className="card tight">
                 <a className="row" href="#faturas">
@@ -78,7 +83,18 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cards.map((account) => (
               <CardLimit key={account.id} cycle={cycle} account={account} transactions={transactions.data} several={cards.length > 1} now={now} link notify={notify} />
             ))}
-            <More cycle={cycle} accounts={accounts.data} transactions={transactions.data} now={now} />
+            {cycle.current && goals && goals.goals.length > 0 && (
+              <section className="card">
+                <div className="head">
+                  <h2>Metas</h2>
+                  <a className="link" href="#metas">Ver metas</a>
+                </div>
+                <p className="num">{money(savedIn(goals))}</p>
+                <p className="caption">Guardados até agora</p>
+                <GoalRows goals={goals.goals.slice(0, 3)} />
+              </section>
+            )}
+            <More cycle={cycle} accounts={accounts.data} transactions={transactions.data} now={now} invite={goals?.goals.length === 0} />
           </div>
           <div className="column">
             <Subjects key={cycle.id} cycle={cycle} transactions={transactions.data} now={now} edit={edit} />
@@ -144,7 +160,7 @@ function Subjects({ cycle, transactions, now, edit }: { cycle: Cycle; transactio
 }
 
 /** What left the accounts without passing by a card, and where the rest is. */
-function More({ cycle, accounts, transactions, now }: { cycle: Cycle; accounts: Account[]; transactions: Transaction[]; now: string }) {
+function More({ cycle, accounts, transactions, now, invite }: { cycle: Cycle; accounts: Account[]; transactions: Transaction[]; now: string; invite: boolean }) {
   const next = cycle.outflows.find((o) => o.date >= now)
   const direct = spentIn(transactions, accounts.filter((a) => a.kind !== 'credit_card'))
   const links = cycle.current && accounts.length > 0
@@ -183,6 +199,17 @@ function More({ cycle, accounts, transactions, now }: { cycle: Cycle; accounts: 
                 </span>
               </a>
             </li>
+            {cycle.plan && invite && (
+              <li>
+                <a className="row" href="#metas">
+                  <Tile icon="target" />
+                  <span>
+                    <b>Metas</b>
+                    <small>Junte para alguma coisa com o que você guarda</small>
+                  </span>
+                </a>
+              </li>
+            )}
             {cycle.plan && (
               <li>
                 <a className="row" href="#ciclos">

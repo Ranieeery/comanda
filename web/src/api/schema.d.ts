@@ -422,6 +422,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGoals"];
+        put?: never;
+        /** Create a goal. It takes no money from anywhere. Safe to repeat with the same ID. */
+        post: operations["createGoal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateGoal"];
+        post?: never;
+        /** Delete a goal. What it has goes back to the money without a goal. */
+        delete: operations["deleteGoal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put money in the goals, or take it back. All of it or nothing, and once for each ID. */
+        post: operations["moveGoals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Leave what was saved in a cycle without a goal, and stop asking about it. */
+        put: operations["leaveWithoutGoal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -773,9 +843,14 @@ export interface components {
             description: string;
             /**
              * Format: uuid
-             * @description The fixed expense that it pays.
+             * @description The fixed expense that it pays. Ignored with a goal_id.
              */
             fixed_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The goal whose money pays it, instead of the cycle. Only for an expense or a refund.
+             */
+            goal_id?: string | null;
             /**
              * Format: uuid
              * @description Who paid. Only for a repayment, which needs it.
@@ -802,9 +877,14 @@ export interface components {
             description: string;
             /**
              * Format: uuid
-             * @description The fixed expense that it pays.
+             * @description The fixed expense that it pays. Ignored with a goal_id.
              */
             fixed_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The goal whose money pays it, instead of the cycle. Only for an expense or a refund.
+             */
+            goal_id?: string | null;
             /**
              * Format: uuid
              * @description Who paid. Only for a repayment, which needs it.
@@ -826,6 +906,11 @@ export interface components {
             description: string;
             /** Format: uuid */
             fixed_id: string | null;
+            /**
+             * Format: uuid
+             * @description In an instalment, the one of the whole purchase.
+             */
+            goal_id: string | null;
             /** Format: uuid */
             person_id: string | null;
             shares: components["schemas"]["Share"][];
@@ -845,6 +930,11 @@ export interface components {
             account_id: string;
             /** Format: uuid */
             category_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The goal whose money pays all of it.
+             */
+            goal_id?: string | null;
             /**
              * Format: date
              * @description When the current instalment falls.
@@ -1099,6 +1189,84 @@ export interface components {
                 amount_cents: number;
                 payment: boolean;
             }[];
+        };
+        GoalInput: {
+            name: string;
+            icon: components["schemas"]["CategoryIcon"];
+            /** Format: int64 */
+            target_cents: number;
+            due: null | components["schemas"]["Month"];
+            /** Format: int64 */
+            start_cents: number;
+        };
+        Goal: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            icon: components["schemas"]["CategoryIcon"];
+            /** Format: int64 */
+            target_cents: number;
+            /** @description A month of the calendar. */
+            due: null | components["schemas"]["Month"];
+            /**
+             * Format: int64
+             * @description What the user already had when creating it.
+             */
+            start_cents: number;
+            /**
+             * Format: int64
+             * @description What it has now. Negative when it paid more than it had.
+             */
+            saved_cents: number;
+            /**
+             * Format: int64
+             * @description What it already paid. It still counts for the target.
+             */
+            used_cents: number;
+            /** @description What was put in it, minus what was taken back, in each cycle with any. Oldest first. */
+            cycles: {
+                cycle: components["schemas"]["Month"];
+                /** Format: int64 */
+                amount_cents: number;
+            }[];
+            /** @description What it paid, newest first. A purchase in instalments is one. */
+            uses: {
+                /** Format: date */
+                date: string;
+                description: string;
+                /**
+                 * Format: int64
+                 * @description Negative for a refund.
+                 */
+                amount_cents: number;
+            }[];
+        };
+        Goals: {
+            cycle: components["schemas"]["Month"];
+            /** @description As in a cycle. */
+            by_card: boolean;
+            /**
+             * Format: int64
+             * @description Saved without a goal. Negative when more was spent than what was saved there.
+             */
+            free_cents: number;
+            /** @description The result of the last cycle that ended. null when its income is not known. */
+            closed: null | {
+                cycle: components["schemas"]["Month"];
+                /**
+                 * Format: int64
+                 * @description What the plan was.
+                 */
+                save_cents: number;
+                /**
+                 * Format: int64
+                 * @description What was left, or negative what was spent above it.
+                 */
+                left_cents: number;
+                /** @description The user already decided what to do with it. */
+                seen: boolean;
+            };
+            goals: components["schemas"]["Goal"][];
         };
         CyclePlan: {
             /** Format: int64 */
@@ -2119,6 +2287,167 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGoals: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was saved, and what for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goals"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    icon: components["schemas"]["CategoryIcon"];
+                    /** Format: int64 */
+                    target_cents: number;
+                    due: null | components["schemas"]["Month"];
+                    /** Format: int64 */
+                    start_cents: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalInput"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    moveGoals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: date */
+                    today: string;
+                    moves: {
+                        /** Format: uuid */
+                        goal_id: string;
+                        amount_cents: components["schemas"]["AmountCents"];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Moved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    leaveWithoutGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cycle: components["schemas"]["Month"];
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded */
             204: {
                 headers: {
                     [name: string]: unknown;

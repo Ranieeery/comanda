@@ -449,6 +449,106 @@ paths:
         "204": { description: "Ended" }
         default: { $ref: "#/components/responses/Problem" }
 
+  /api/goals:
+    get:
+      operationId: listGoals
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: What was saved, and what for
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Goals" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createGoal
+      summary: Create a goal. It takes no money from anywhere. Safe to repeat with the same ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name, icon, target_cents, due, start_cents]
+              additionalProperties: false
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 60 }
+                icon: { $ref: "#/components/schemas/CategoryIcon" }
+                target_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
+                due: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Month" }] }
+                start_cents: { type: integer, format: int64, minimum: 0, maximum: 100000000000 }
+      responses:
+        "204": { description: "Created" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/goals/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: updateGoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalInput" }
+      responses:
+        "204": { description: "Changed" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteGoal
+      summary: Delete a goal. What it has goes back to the money without a goal.
+      responses:
+        "204": { description: "Deleted" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/goals/moves:
+    post:
+      operationId: moveGoals
+      summary: Put money in the goals, or take it back. All of it or nothing, and once for each ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, today, moves]
+              additionalProperties: false
+              properties:
+                id: { type: string, format: uuid }
+                today: { type: string, format: date }
+                moves:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [goal_id, amount_cents]
+                    additionalProperties: false
+                    properties:
+                      goal_id: { type: string, format: uuid }
+                      amount_cents: { $ref: "#/components/schemas/AmountCents" }
+      responses:
+        "204": { description: "Moved" }
+        "409": { $ref: "#/components/responses/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/goals/seen:
+    put:
+      operationId: leaveWithoutGoal
+      summary: Leave what was saved in a cycle without a goal, and stop asking about it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cycle]
+              additionalProperties: false
+              properties:
+                cycle: { $ref: "#/components/schemas/Month" }
+      responses:
+        "204": { description: "Recorded" }
+        default: { $ref: "#/components/responses/Problem" }
+
   /api/categories:
     get:
       operationId: listCategories
@@ -991,7 +1091,8 @@ components:
           $ref: "#/components/schemas/Kind"
           description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
-        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays." }
+        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays. Ignored with a goal_id." }
+        goal_id: { type: [string, "null"], format: uuid, description: "The goal whose money pays it, instead of the cycle. Only for an expense or a refund." }
         person_id: { type: [string, "null"], format: uuid, description: "Who paid. Only for a repayment, which needs it." }
         shares: { type: array, maxItems: 100, description: "Without it, an edit keeps the ones that exist.", items: { $ref: "#/components/schemas/Share" } }
 
@@ -1012,13 +1113,14 @@ components:
           $ref: "#/components/schemas/Kind"
           description: Without it, the sign of the amount decides between expense and income.
         description: { type: string, minLength: 1, maxLength: 200 }
-        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays." }
+        fixed_id: { type: [string, "null"], format: uuid, description: "The fixed expense that it pays. Ignored with a goal_id." }
+        goal_id: { type: [string, "null"], format: uuid, description: "The goal whose money pays it, instead of the cycle. Only for an expense or a refund." }
         person_id: { type: [string, "null"], format: uuid, description: "Who paid. Only for a repayment, which needs it." }
         shares: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Share" } }
 
     Transaction:
       type: object
-      required: [id, account_id, category_id, date, amount_cents, kind, description, fixed_id, person_id, shares, installment, expected]
+      required: [id, account_id, category_id, date, amount_cents, kind, description, fixed_id, goal_id, person_id, shares, installment, expected]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
@@ -1029,6 +1131,7 @@ components:
         kind: { $ref: "#/components/schemas/Kind" }
         description: { type: string }
         fixed_id: { type: [string, "null"], format: uuid }
+        goal_id: { type: [string, "null"], format: uuid, description: "In an instalment, the one of the whole purchase." }
         person_id: { type: [string, "null"], format: uuid }
         shares: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Share" } }
         installment:
@@ -1053,6 +1156,7 @@ components:
         id: { type: string, format: uuid }
         account_id: { type: string, format: uuid }
         category_id: { type: [string, "null"], format: uuid }
+        goal_id: { type: [string, "null"], format: uuid, description: "The goal whose money pays all of it." }
         date: { type: string, format: date, description: "When the current instalment falls." }
         total_cents: { type: integer, format: int64, minimum: -100000000000, maximum: -2, description: "The whole purchase." }
         description: { type: string, minLength: 1, maxLength: 200 }
@@ -1281,6 +1385,76 @@ components:
                       count: { type: integer }
               amount_cents: { type: integer, format: int64, description: "Negative when it was paid or refunded." }
               payment: { type: boolean }
+
+    GoalInput:
+      type: object
+      required: [name, icon, target_cents, due, start_cents]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        icon: { $ref: "#/components/schemas/CategoryIcon" }
+        target_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
+        due: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Month" }] }
+        start_cents: { type: integer, format: int64, minimum: 0, maximum: 100000000000 }
+    Goal:
+      type: object
+      required: [id, name, icon, target_cents, due, start_cents, saved_cents, used_cents, cycles, uses]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        icon: { $ref: "#/components/schemas/CategoryIcon" }
+        target_cents: { type: integer, format: int64 }
+        due:
+          description: A month of the calendar.
+          oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Month" }]
+        start_cents: { type: integer, format: int64, description: "What the user already had when creating it." }
+        saved_cents: { type: integer, format: int64, description: "What it has now. Negative when it paid more than it had." }
+        used_cents: { type: integer, format: int64, description: "What it already paid. It still counts for the target." }
+        cycles:
+          type: array
+          description: What was put in it, minus what was taken back, in each cycle with any. Oldest first.
+          items:
+            type: object
+            required: [cycle, amount_cents]
+            additionalProperties: false
+            properties:
+              cycle: { $ref: "#/components/schemas/Month" }
+              amount_cents: { type: integer, format: int64 }
+        uses:
+          type: array
+          description: What it paid, newest first. A purchase in instalments is one.
+          items:
+            type: object
+            required: [date, description, amount_cents]
+            additionalProperties: false
+            properties:
+              date: { type: string, format: date }
+              description: { type: string }
+              amount_cents: { type: integer, format: int64, description: "Negative for a refund." }
+    Goals:
+      type: object
+      required: [cycle, by_card, free_cents, closed, goals]
+      additionalProperties: false
+      properties:
+        cycle: { $ref: "#/components/schemas/Month" }
+        by_card: { type: boolean, description: "As in a cycle." }
+        free_cents: { type: integer, format: int64, description: "Saved without a goal. Negative when more was spent than what was saved there." }
+        closed:
+          description: The result of the last cycle that ended. null when its income is not known.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [cycle, save_cents, left_cents, seen]
+              additionalProperties: false
+              properties:
+                cycle: { $ref: "#/components/schemas/Month" }
+                save_cents: { type: integer, format: int64, description: "What the plan was." }
+                left_cents: { type: integer, format: int64, description: "What was left, or negative what was spent above it." }
+                seen: { type: boolean, description: "The user already decided what to do with it." }
+        goals:
+          type: array
+          items: { $ref: "#/components/schemas/Goal" }
 
     CyclePlan:
       type: object

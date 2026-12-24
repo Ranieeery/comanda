@@ -191,6 +191,7 @@ func load(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from func(*snapshot)
 	first := from(&n)
 	rows, err = tx.Query(ctx, `
 		SELECT cycle, date, amount_cents, kind, account_id, description, plan_id IS NOT NULL, expected, fixed_id,
+			coalesce(goal_id, (SELECT goal_id FROM plans p WHERE p.user_id = $1 AND p.id = t.plan_id)) IS NOT NULL,
 			coalesce((SELECT sum(amount_cents) FROM shares s WHERE s.user_id = $1 AND s.transaction_id = t.id), 0)::bigint
 		FROM transactions t WHERE user_id = $1 AND (cycle >= $2 OR (cycle IS NULL AND date >= $3))
 		ORDER BY date, id`, userID, first, first.First().AddDays(-75)) // more than any cycle of that name can start before it
@@ -199,7 +200,7 @@ func load(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from func(*snapshot)
 	}
 	n.entries, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (e budget.Entry, err error) {
 		var cycle *date.Month
-		err = row.Scan(&cycle, &e.Date, &e.AmountCents, &e.Kind, &e.AccountID, &e.Description, &e.Installment, &e.Expected, &e.FixedID, &e.SharedCents)
+		err = row.Scan(&cycle, &e.Date, &e.AmountCents, &e.Kind, &e.AccountID, &e.Description, &e.Installment, &e.Expected, &e.FixedID, &e.FromGoal, &e.SharedCents)
 		e.Cycle = n.cycleOf(cycle, e.AccountID, e.Date)
 		return e, err
 	})
@@ -269,28 +270,40 @@ func (s *Store) Cycle(ctx context.Context, userID uuid.UUID, today date.Date, id
 func (s *Store) PastCycles(ctx context.Context, userID uuid.UUID, today date.Date) ([]PastCycle, error) {
 	past := []PastCycle{}
 	err := s.as(ctx, userID, func(tx pgx.Tx) error {
-		var current date.Month
-		n, err := load(ctx, tx, userID, func(n *snapshot) date.Month {
-			current = n.main.Of(today)
-			if len(n.plans) == 0 {
-				return current
-			}
-			return n.plans[0].From
-		})
-		if err != nil || len(n.plans) == 0 {
-			return err
+		n, current, err := loadPast(ctx, tx, userID, today)
+		if err == nil {
+			past = append(past, n.past(current)...)
 		}
-		for id := current.Add(-1); !id.Before(n.plans[0].From); id = id.Add(-1) {
-			plan, _ := at(n.plans, id)
-			totals, _ := n.sum(id)
-			left := plan.Left(totals)
-			past = append(past, PastCycle{
-				ID: id, From: n.main.From(id), To: n.main.To(id), Plan: plan, Total: totals, Left: left, Saved: plan.SaveCents + left,
-			})
-		}
-		return nil
+		return err
 	})
 	return past, err
+}
+
+// loadPast reads what happened since the user said the income.
+func loadPast(ctx context.Context, tx pgx.Tx, userID uuid.UUID, today date.Date) (n *snapshot, current date.Month, err error) {
+	n, err = load(ctx, tx, userID, func(n *snapshot) date.Month {
+		current = n.main.Of(today)
+		if len(n.plans) == 0 {
+			return current
+		}
+		return n.plans[0].From
+	})
+	return n, current, err
+}
+
+func (n *snapshot) past(current date.Month) (past []PastCycle) {
+	if len(n.plans) == 0 {
+		return nil
+	}
+	for id := current.Add(-1); !id.Before(n.plans[0].From); id = id.Add(-1) {
+		plan, _ := at(n.plans, id)
+		totals, _ := n.sum(id)
+		left := plan.Left(totals)
+		past = append(past, PastCycle{
+			ID: id, From: n.main.From(id), To: n.main.To(id), Plan: plan, Total: totals, Left: left, Saved: plan.SaveCents + left,
+		})
+	}
+	return past
 }
 
 // TransactionsOfCycle lists what counts in a cycle, which may include some days before it.
