@@ -1,8 +1,8 @@
-type Props<T> = { name: string; options: { value: T; label: string; note?: string }[]; value: T; change: (value: T) => void; disabled?: boolean }
+type Props<T> = { name: string; options: { value: T; label: string; note?: string }[]; value: T; change: (value: T) => void }
 
 /** One of some answers that need explaining, one below the other. */
-export const Pick = <T extends string | boolean>({ name, options, value, change, disabled }: Props<T>) => (
-  <fieldset className="picks" disabled={disabled}>
+export const Pick = <T extends string | boolean>({ name, options, value, change }: Props<T>) => (
+  <fieldset className="picks">
     <legend className="sr">{name}</legend>
     {options.map((o) => (
       <label key={String(o.value)} className="pick">
@@ -17,7 +17,7 @@ export const Pick = <T extends string | boolean>({ name, options, value, change,
 )
 
 /** Follow the tab only, or also count it in what can still be spent. */
-export const CountingPick = ({ name, ...rest }: { name: string; value: boolean; change: (value: boolean) => void; disabled?: boolean }) => (
+export const CountingPick = ({ name, ...rest }: { name: string; value: boolean; change: (value: boolean) => void }) => (
   <Pick
     name="No meu posso gastar"
     options={[

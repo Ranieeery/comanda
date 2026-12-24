@@ -130,14 +130,21 @@ function Waiting({ tab, notify }: { tab: Owed; notify: Props['notify'] }) {
 
 function Counting({ tab, now, notify }: { tab: Owed; now: string; notify: Props['notify'] }) {
   const set = useSetCounting()
-  // What was chosen shows at once, and goes back if it could not be recorded.
-  const value = set.isPending ? set.variables.counts : tab.counts
-  const change = (counts: boolean) =>
-    set.mutate({ id: tab.id, counts, today: now }, { onSuccess: () => notify({ text: counts ? 'As compras deste ciclo já contam' : 'Agora só o Pix pesa' }) })
+  // What was chosen shows at once, and goes back if it could not be recorded. The state of the
+  // mutation arrives a moment later, and until then the choice would jump back.
+  const [chosen, setChosen] = useState<boolean>()
+  const change = (counts: boolean) => {
+    if (chosen !== undefined) return
+    setChosen(counts)
+    set.mutate({ id: tab.id, counts, today: now }, {
+      onSuccess: () => notify({ text: counts ? 'As compras deste ciclo já contam' : 'Agora só o Pix pesa' }),
+      onSettled: () => setChosen(undefined),
+    })
+  }
   return (
     <section className="card">
       <div className="head"><h2>No meu posso gastar</h2></div>
-      <CountingPick name={tab.name} value={value} change={change} disabled={set.isPending} />
+      <CountingPick name={tab.name} value={chosen ?? tab.counts} change={change} />
       {set.error && <Problem text={explain(set.error)} />}
     </section>
   )

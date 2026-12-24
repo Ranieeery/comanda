@@ -885,7 +885,8 @@ test('the person also sees the tab, and pays it', async ({ page, browser }) => {
   const tab = () => friend.getByRole('link', { name: /^Carla Nogueira/ }).click()
   await home('R$990,00')
   await tab()
-  await friend.getByLabel(/^Contar no que posso gastar/).check()
+  // The choice stays where it was put, also while it is being recorded.
+  expect(await friend.getByLabel(/^Contar no que posso gastar/).evaluate((radio: HTMLInputElement) => (radio.click(), radio.checked))).toBe(true)
   await expect(friend.getByText('As compras deste ciclo já contam')).toBeVisible()
   await home('R$930,00')
   await friend.getByRole('button', { name: 'Ver a conta' }).click()
