@@ -9,12 +9,13 @@ import { Icon } from './icons'
 export function Slip({ cycle, now }: { cycle: Cycle; now: string }) {
   const { plan, totals, left_cents: left } = cycle
   const [open, setOpen] = useState(false)
-  const spent = totals.fixed_cents + totals.installments_cents + totals.occasional_cents
+  const spent = totals.fixed_cents + totals.installments_cents + totals.occasional_cents + totals.tabs_cents
   const items: [string, number][] = [
     ['Gastos fixos', totals.fixed_cents],
     ['Parcelas', totals.installments_cents],
     ['Ocasionais', totals.occasional_cents],
   ]
+  if (totals.tabs_cents) items.push(['Comandas a pagar', totals.tabs_cents])
   if (plan) items.unshift(['Guardar', plan.save_cents])
   const [title, note] = explained(cycle, now)
   return (

@@ -26,6 +26,7 @@ O app deve responder, em 5 segundos:
 | **Limite livre** | Quanto resta do limite do cartão. |
 | **Pessoa** | Alguém que usou seu cartão ou divide um gasto. Não precisa ter conta no app. |
 | **Comanda** | A conta aberta com uma pessoa: o que ela consumiu, o que já pagou e o que deve. |
+| **Comanda ligada** | A comanda que a outra pessoa também vê, no app dela. |
 | **Meta** | Algo para o que se junta dinheiro, com valor e, se quiser, prazo. |
 | **Sem meta** | O que foi guardado e ainda não tem destino. |
 | **Gasto fixo** | Recorrente, com valor certo ou estimado. |
@@ -51,12 +52,13 @@ O app deve responder, em 5 segundos:
 ### Posso gastar
 
 ```
-renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocasionais
+renda − valor a guardar − gastos fixos − parcelas do ciclo − gastos ocasionais − comandas a pagar
 ```
 
 - A renda é fixa e o valor a guardar é configurável. Os dois valem a partir do ciclo em que são
   mudados, sem mexer nos anteriores. As entradas lançadas são só informação.
 - Um estorno reduz o tipo de gasto que ele desfaz.
+- As comandas a pagar só entram se a pessoa quiser. Ver [Comandas ligadas](#comandas-ligadas).
 - O que uma meta paga fica fora, porque esse dinheiro foi guardado antes.
 - Só entra a sua parte de cada gasto. O que está na comanda de outra pessoa fica fora.
 - A compra pesa quando é feita, não quando a fatura vence.
@@ -177,6 +179,24 @@ compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
 
 Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comanda da Ana",
 "Fechar a comanda".
+
+### Comandas ligadas
+
+- Quem tem a comanda convida, e a outra pessoa aceita no app dela. O convite é um código que serve uma vez e
+  vale 7 dias. Antes de aceitar, só aparece quem convidou.
+- **Quem deve vê** a comanda inteira: cada item com o nome, a data e a sua parte, os pagamentos, o vencimento e
+  os próximos ciclos. "Conferir a conta" soma compras, estornos e pagamentos até o que falta.
+- **Quem deve não vê** o total de uma compra dividida, quem mais entrou nela, a conta, a categoria, nem nada mais
+  do outro app. Quem tem a comanda só vê o nome da conta de quem aceitou.
+- Só o dono da comanda muda o que está nela.
+- **"Já paguei" não abate nada.** É um aviso, um por vez. O pagamento só entra na comanda quando o dono diz que
+  recebeu, e o app sugere o lançamento que já veio no extrato. Se ele não encontrar, quem pagou fica sabendo.
+- **Contar no "posso gastar" é escolha de quem deve**, e começa desligado. Ligado, cada compra pesa no dia dela, a
+  partir do ciclo atual, e o Pix para o dono vira movimento entre contas, para não contar duas vezes. Desligado,
+  o que pesa é o Pix.
+- Qualquer um dos dois desliga quando quiser. A comanda continua com o dono. O que já contou no "posso gastar"
+  de quem devia continua contando, também se o dono limpar os lançamentos ou excluir a conta.
+- Cada pessoa liga uma só comanda de cada dono.
 
 ### Categorias
 

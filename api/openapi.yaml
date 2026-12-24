@@ -759,6 +759,203 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/people/{id}/invitation:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      operationId: invitePerson
+      summary: Give a code with which the person sees this tab in their own account. It takes the place of the one before.
+      responses:
+        "201":
+          description: "The invitation, which works once"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Link" }
+        "409":
+          description: The tab is already linked
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/people/{id}/link:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      operationId: unlinkPerson
+      summary: End the invitation or the link. The tab stays as it is.
+      responses:
+        "204": { description: "Ended" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/people/{id}/claim:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: answerClaim
+      summary: Say if a payment was received. Only then it enters the tab.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, received, transaction_id, account_id, description]
+              additionalProperties: false
+              properties:
+                id: { type: string, format: uuid }
+                received: { type: boolean }
+                transaction_id: { type: [string, "null"], format: uuid, description: "The one that is already recorded, which becomes the payment." }
+                account_id: { type: [string, "null"], format: uuid, description: "Where a new one goes." }
+                description: { type: string, maxLength: 200, description: "Of the new one." }
+      responses:
+        "204": { description: "Recorded" }
+        "409":
+          description: The payment is no longer waiting for an answer
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+
+  /api/invitations/preview:
+    post:
+      operationId: previewInvitation
+      summary: Tell who invites. Nothing else shows before accepting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code: { type: string, minLength: 1, maxLength: 20, description: "Upper or lower case, with or without the hyphen." }
+      responses:
+        "200":
+          description: Who invites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                additionalProperties: false
+                properties:
+                  name: { type: string }
+        "409":
+          description: The invitation is of the user
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/invitations/accept:
+    post:
+      operationId: acceptInvitation
+      summary: Link the tab to the account of the user. Accepting again gives the same link.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, counts, today]
+              additionalProperties: false
+              properties:
+                code: { type: string, minLength: 1, maxLength: 20, description: "Upper or lower case, with or without the hyphen." }
+                counts: { type: boolean, description: "If the tab counts in what can still be spent." }
+                today: { type: string, format: date }
+      responses:
+        "201": { $ref: "#/components/responses/ID" }
+        "409":
+          description: The user already sees another tab of the same person
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/owed:
+    get:
+      operationId: listOwed
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: The tabs that others have for the user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Owed" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/owed/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getOwed
+      parameters:
+        - { name: today, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: What the user consumed and paid
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwedTab" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setCounting
+      summary: Decide if the tab counts in what can still be spent, from the current cycle on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counts, today]
+              additionalProperties: false
+              properties:
+                counts: { type: boolean }
+                today: { type: string, format: date }
+      responses:
+        "204": { description: "Changed" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: leaveOwed
+      summary: Stop seeing the tab. What already counted goes on counting.
+      responses:
+        "204": { description: "Left" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/owed/{id}/seen:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: seeOwed
+      summary: Record that the user looked at what is new.
+      responses:
+        "204": { description: "Recorded" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/owed/{id}/claim:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: claimPayment
+      summary: Tell the owner of the tab about a payment. It takes the place of the one that waits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, amount_cents, date]
+              additionalProperties: false
+              properties:
+                id: { type: string, format: uuid }
+                amount_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
+                date: { type: string, format: date }
+      responses:
+        "204": { description: "Told" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: dropClaim
+      responses:
+        "204": { description: "Forgotten" }
+        default: { $ref: "#/components/responses/Problem" }
 
   /api/suggestion:
     get:
@@ -1336,7 +1533,7 @@ components:
         amount_cents: { type: integer, format: int64, minimum: 1, maximum: 100000000000 }
     Person:
       type: object
-      required: [id, name, color, closed, owed_cents, late_cents, late_since, next]
+      required: [id, name, color, closed, owed_cents, late_cents, late_since, due, next, link]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
@@ -1346,16 +1543,108 @@ components:
         owed_cents: { type: integer, format: int64, description: "Until this cycle. Negative when paid in advance." }
         late_cents: { type: integer, format: int64, description: "The part whose invoice already fell due." }
         late_since: { type: [string, "null"], format: date }
-        next:
+        due: { type: [string, "null"], format: date, description: "Of the first debt to pay that is not late." }
+        next: { $ref: "#/components/schemas/NextDebts" }
+        link: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Link" }] }
+    Link:
+      type: object
+      description: Who else sees a tab, or was invited to.
+      required: [name, code, until, claim]
+      additionalProperties: false
+      properties:
+        name: { type: [string, "null"], description: "Of the account that accepted. null while it is only an invitation." }
+        code: { type: [string, "null"] }
+        until: { type: [string, "null"], format: date-time }
+        claim: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Claim" }] }
+    Claim:
+      type: object
+      description: A payment that the person says was made. It is not in the tab yet.
+      required: [id, amount_cents, date, refused, match]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        amount_cents: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        refused: { type: boolean, description: "The owner did not find it." }
+        match:
+          oneOf:
+            - type: "null"
+            - type: object
+              description: The transaction that seems to be it.
+              required: [transaction_id, date, description]
+              additionalProperties: false
+              properties:
+                transaction_id: { type: string, format: uuid }
+                date: { type: string, format: date }
+                description: { type: string }
+    Owed:
+      type: object
+      description: The tab that someone else has for the user, and all that shows of that person.
+      required: [id, name, color, closed, owed_cents, late_cents, late_since, due, next, counts, news, claim]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        color: { type: integer, minimum: 0, maximum: 2 }
+        closed: { type: boolean }
+        owed_cents: { type: integer, format: int64, description: "Until this cycle of the owner. Negative when paid in advance." }
+        late_cents: { type: integer, format: int64 }
+        late_since: { type: [string, "null"], format: date }
+        due: { type: [string, "null"], format: date }
+        next: { $ref: "#/components/schemas/NextDebts" }
+        counts: { type: boolean, description: "In what the user can still spend." }
+        news: { type: boolean, description: "Something entered since the user last looked." }
+        claim:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/OwedClaim"
+    OwedClaim:
+      type: object
+      required: [id, amount_cents, date, refused]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        amount_cents: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        refused: { type: boolean, description: "The owner did not find it." }
+    OwedTab:
+      type: object
+      required: [tab, items]
+      additionalProperties: false
+      properties:
+        tab: { $ref: "#/components/schemas/Owed" }
+        items:
           type: array
-          description: What enters the tab in each of the next cycles.
+          description: Until this cycle, newest first. They add up to what is owed.
           items:
             type: object
-            required: [cycle, amount_cents]
+            required: [date, description, installment, amount_cents, payment, new]
             additionalProperties: false
             properties:
-              cycle: { $ref: "#/components/schemas/Month" }
-              amount_cents: { type: integer, format: int64 }
+              date: { type: string, format: date }
+              description: { type: string }
+              installment:
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    required: [number, count]
+                    additionalProperties: false
+                    properties:
+                      number: { type: integer }
+                      count: { type: integer }
+              amount_cents: { type: integer, format: int64, description: "Negative when it was paid or refunded." }
+              payment: { type: boolean }
+              new: { type: boolean }
+    NextDebts:
+      type: array
+      description: What enters the tab in each of the next cycles.
+      items:
+        type: object
+        required: [cycle, amount_cents]
+        additionalProperties: false
+        properties:
+          cycle: { $ref: "#/components/schemas/Month" }
+          amount_cents: { type: integer, format: int64 }
     Tab:
       type: object
       required: [person, items]
@@ -1466,12 +1755,13 @@ components:
     Totals:
       type: object
       description: What was spent, by kind of expense. A refund reduces the kind of its purchase.
-      required: [fixed_cents, installments_cents, occasional_cents, received_cents]
+      required: [fixed_cents, installments_cents, occasional_cents, tabs_cents, received_cents]
       additionalProperties: false
       properties:
         fixed_cents: { type: integer, format: int64, description: "The real amounts, and the planned ones of what did not happen yet." }
         installments_cents: { type: integer, format: int64 }
         occasional_cents: { type: integer, format: int64 }
+        tabs_cents: { type: integer, format: int64, description: "From the tabs that others have for the user, when they count." }
         received_cents: { type: integer, format: int64, description: "Only for information. The income of the plan is the one that counts." }
     FixedInput:
       type: object

@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { ApiError } from '../api/client'
 import { useCycle, useTab } from '../api/queries'
 import { Back } from '../components/Back'
+import { ClaimCards } from '../components/ClaimCards'
 import { Failed } from '../components/Failed'
+import { LinkCard } from '../components/LinkCard'
 import { papers, tabNote } from '../components/PeopleTiles'
 import { PersonDialog } from '../components/PersonDialog'
 import type { ToastMessage } from '../components/Toast'
@@ -33,6 +35,7 @@ export function TabScreen({ id, now, add, notify }: Props) {
         {tab.isPending && <p className="empty soft" role="status">Carregando</p>}
         {person && tab.data && (
           <>
+            <ClaimCards people={[person]} now={now} notify={notify} />
             <section className={`slip ${papers[person.color]}`}>
               <h2>{person.closed ? 'Comanda fechada' : owed < 0 ? 'Crédito' : 'A receber'}</h2>
               <p className="big">
@@ -59,6 +62,7 @@ export function TabScreen({ id, now, add, notify }: Props) {
               <button className="btn" onClick={() => add({ kind: 'repayment', person: id, cents: Math.max(owed, 0) })}>Registrar pagamento</button>
               <button className="btn quiet" onClick={() => add({ kind: 'expense', person: id, cents: 0 })}>Pôr na comanda</button>
             </div>
+            <LinkCard key={person.link?.name ?? ''} person={person} now={now} notify={notify} />
             {person.next.length > 0 && cycle && (
               <section className="card">
                 <div className="head"><h2>Próximos ciclos</h2></div>

@@ -1,4 +1,6 @@
-import { expect, type Page, test as base } from '@playwright/test'
+import { type Browser, expect, type Page, test as base } from '@playwright/test'
+
+import { addFriend, url } from './stack'
 
 // Every test also fails on script errors and on what the Content Security Policy blocks.
 export const test = base.extend<{ page: Page }>({
@@ -33,6 +35,15 @@ export async function signIn(page: Page) {
   await page.goto('/')
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page.getByRole('navigation')).toBeVisible()
+}
+
+/** Another person, in their own browser. */
+export async function friendPage(browser: Browser) {
+  const token = 'friend-of-the-tests'
+  addFriend(token)
+  const context = await browser.newContext({ serviceWorkers: 'block' })
+  await context.addCookies([{ name: 'session', value: token, url }])
+  return context.newPage()
 }
 
 export const file = (name: string) => `../internal/statement/testdata/${name}.ofx`

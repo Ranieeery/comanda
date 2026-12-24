@@ -362,6 +362,8 @@ func known(err error) error {
 		return err
 	}
 	switch pgErr.ConstraintName {
+	case "links_user_id_friend_id_key":
+		return ErrLinked
 	case "accounts_user_id_lower_idx", "categories_user_id_lower_idx", "people_user_id_lower_idx":
 		return ErrNameTaken
 	case "transactions_user_id_account_id_fkey", "plans_user_id_account_id_fkey", "imports_user_id_account_id_fkey",

@@ -58,6 +58,7 @@ type Totals struct {
 	Fixed        int64 `json:"fixed_cents"`
 	Installments int64 `json:"installments_cents"`
 	Occasional   int64 `json:"occasional_cents"`
+	Tabs         int64 `json:"tabs_cents"`     // from the tabs that others have for the user, when they count
 	Received     int64 `json:"received_cents"` // only for information: the income is what the user planned
 }
 
@@ -129,7 +130,7 @@ func dayIn(c Calendar, cycle date.Month, day int) date.Date {
 
 // Left is the answer to "how much can I still spend".
 func (p Plan) Left(t Totals) int64 {
-	return p.IncomeCents - p.SaveCents - t.Fixed - t.Installments - t.Occasional
+	return p.IncomeCents - p.SaveCents - t.Fixed - t.Installments - t.Occasional - t.Tabs
 }
 
 // Card is a credit card on a day.

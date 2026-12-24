@@ -1,6 +1,6 @@
 import { expect, type Page, type Route } from '@playwright/test'
 
-import { add, choose, comeBack, dialog, entry, nav, open, send, signIn, slip, test, waiting } from './helpers'
+import { add, choose, comeBack, dialog, entry, friendPage, nav, open, send, signIn, slip, test, waiting } from './helpers'
 
 async function record(page: Page, digits: string, description: string, category = '') {
   await add(page).click()
@@ -838,6 +838,113 @@ test('tabs of other people', async ({ page }) => {
   await expect(page.locator('.slip')).toContainText('Comanda fechada')
   await open(page, 'Comandas')
   await expect(page.getByText('1 comanda fechada')).toBeVisible()
+})
+
+test('the person also sees the tab, and pays it', async ({ page, browser }) => {
+  const friend = await friendPage(browser)
+  const day = '2026-12-22T15:00:00Z'
+  await page.clock.setFixedTime(day)
+  await friend.clock.setFixedTime(day)
+  await signIn(page)
+  await open(page, 'Comandas')
+  await page.getByRole('link', { name: /^Ana .*Vence em 4 de janeiro/ }).click()
+  await page.getByRole('button', { name: 'Convidar Ana' }).click()
+  await expect(dialog(page)).toContainText('O total de uma compra dividida')
+  await send(page, 'Criar convite')
+  const code = (await dialog(page).locator('.code').textContent())!
+  expect(code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: 'Convite esperando Ana' })).toBeVisible()
+
+  // She has a plan of her own, without a card.
+  const account = await (await friend.request.post('/api/accounts', { data: { kind: 'checking', name: 'Conta' } })).json()
+  expect((await friend.request.put('/api/cycles/2027-01/plan', { data: { income_cents: 100000, save_cents: 0 } })).status()).toBe(204)
+  expect((await friend.request.post('/api/transactions', { data: { id: crypto.randomUUID(), account_id: account.id, date: '2026-12-20', amount_cents: -1000, description: 'Padaria' } })).status()).toBe(201)
+  await friend.goto('/#comandas')
+  await friend.getByRole('link', { name: 'Tenho um convite' }).click()
+  await friend.getByLabel('Código do convite').fill('ZZZZ-ZZZZ')
+  await friend.getByRole('button', { name: 'Abrir convite' }).click()
+  await expect(friend.getByRole('alert')).toContainText('Este convite não existe')
+  await friend.goto(`/#convite/${code}`)
+  await expect(friend.getByRole('heading', { level: 1 })).toHaveText('Convite de Carla Nogueira')
+  await expect(friend.getByText('R$')).toHaveCount(0) // not before accepting
+  await friend.getByRole('button', { name: 'Aceitar' }).click()
+  await expect(friend.getByRole('heading', { level: 1 })).toHaveText('Comanda com Carla Nogueira')
+  await expect(slip(friend)).toHaveText('R$35,00')
+  await expect(friend.getByText('Pague até 4 de janeiro de 2027')).toBeVisible()
+  await friend.getByRole('button', { name: 'Conferir a conta' }).click()
+  await expect(friend.locator('.sum')).toHaveText('ComprasR$\u00a060,00Pagamentos−R$\u00a025,00Falta pagarR$\u00a035,00')
+  await expect(friend.locator('.slip')).not.toContainText('Léo')
+
+  // It only counts when she says so.
+  const home = async (value: string) => {
+    await open(friend, 'Início')
+    await friend.reload()
+    await expect(slip(friend)).toHaveText(value)
+  }
+  const tab = () => friend.getByRole('link', { name: /^Carla Nogueira/ }).click()
+  await home('R$990,00')
+  await tab()
+  await friend.getByLabel(/^Contar no que posso gastar/).check()
+  await expect(friend.getByText('As compras deste ciclo já contam')).toBeVisible()
+  await home('R$930,00')
+  await friend.getByRole('button', { name: 'Ver a conta' }).click()
+  await expect(friend.locator('.sum')).toContainText('Comandas a pagar')
+
+  // She pays. For her it is recorded at once, and in the tab only when it is confirmed.
+  await tab()
+  await friend.getByRole('button', { name: 'Já paguei' }).click()
+  await expect(friend.getByLabel('Quanto')).toHaveValue('35,00')
+  await send(friend, 'Avisar Carla Nogueira')
+  await expect(friend.getByRole('heading', { name: 'Esperando Carla Nogueira confirmar' })).toBeVisible()
+  await expect(slip(friend)).toHaveText('R$35,00')
+  await home('R$930,00')
+  await open(friend, 'Extrato')
+  await expect(friend.getByRole('button', { name: /Pix para Carla Nogueira/ })).toBeVisible()
+
+  await open(page, 'Início')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Ana avisou que pagou' })).toBeVisible()
+  await page.getByRole('button', { name: 'Não recebi' }).click()
+  await expect(page.getByRole('heading', { name: 'Ana avisou que pagou' })).toBeHidden()
+  await home('R$930,00')
+  await friend.getByRole('button', { name: 'Avisar de novo' }).click()
+  await expect(friend.getByLabel(/^Lançar o Pix/)).not.toBeChecked()
+  await send(friend, 'Avisar Carla Nogueira')
+  await expect(dialog(friend)).toBeHidden()
+
+  await page.goto('/#comandas')
+  await page.reload()
+  await page.getByRole('button', { name: 'Recebi', exact: true }).click()
+  await send(page, 'Confirmar')
+  await expect(page.getByText('Pagamento na comanda')).toBeVisible()
+  await page.getByRole('link', { name: /^Ana R\$ 0,00/ }).click()
+  await expect(page.getByRole('heading', { name: 'Ligada à conta de Ana Prado' })).toBeVisible()
+
+  // What enters later shows as new, once.
+  await page.getByRole('button', { name: 'Pôr na comanda' }).click()
+  await page.getByLabel('Valor em reais').pressSequentially('1500')
+  await page.getByLabel('Onde foi').fill('Farmácia')
+  await send(page, 'Lançar')
+  await expect(slip(page)).toHaveText('R$15,00')
+  await friend.goto('/#comandas')
+  await friend.reload()
+  await friend.getByRole('link', { name: /^Carla Nogueira .*Tem coisa nova/ }).click()
+  await expect(friend.locator('.items li').first()).toContainText('FarmáciaNovo')
+  await open(friend, 'Comandas')
+  await expect(friend.getByRole('link', { name: /^Carla Nogueira .*Pague até/ })).toBeVisible()
+
+  // Each one can end it, and the other keeps what is theirs.
+  await tab()
+  await friend.getByRole('button', { name: 'Sair desta comanda' }).click()
+  await send(friend, 'Sair')
+  await expect(friend.getByRole('heading', { level: 1, name: 'Comandas' })).toBeVisible()
+  await expect(friend.getByRole('link', { name: /^Carla Nogueira/ })).toHaveCount(0)
+  await home('R$915,00') // what counted goes on counting
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Convidar Ana' })).toBeVisible()
+  await expect(slip(page)).toHaveText('R$15,00')
+  await friend.context().close()
 })
 
 test('the statement goes to a tab', async ({ page }) => {

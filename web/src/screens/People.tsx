@@ -1,15 +1,18 @@
 import { useState } from 'react'
 
-import { usePeople } from '../api/queries'
+import { useOwed, usePeople } from '../api/queries'
+import { ClaimCards } from '../components/ClaimCards'
 import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
-import { PeopleTiles } from '../components/PeopleTiles'
+import { OwedTiles, PeopleTiles } from '../components/PeopleTiles'
 import { PersonDialog } from '../components/PersonDialog'
+import { RefusedClaim } from '../components/RefusedClaim'
 import type { ToastMessage } from '../components/Toast'
 import { money } from '../lib/money'
 
 export function People({ now, notify }: { now: string; notify: (message: ToastMessage) => void }) {
   const people = usePeople(now)
+  const owed = useOwed(now).data ?? []
   const [adding, setAdding] = useState(false)
   const open = people.data?.filter((p) => !p.closed) ?? []
   const closed = people.data?.filter((p) => p.closed) ?? []
@@ -25,6 +28,15 @@ export function People({ now, notify }: { now: string; notify: (message: ToastMe
         {people.isPending && <p className="empty soft" role="status">Carregando</p>}
         {people.data && (
           <>
+            <ClaimCards people={people.data} now={now} notify={notify} />
+            {owed.map((t) => <RefusedClaim key={t.id} tab={t} now={now} notify={notify} />)}
+            {owed.length > 0 && (
+              <section className="card">
+                <p className="soft">Para pagar até este ciclo</p>
+                <p className="num">{money(owed.reduce((sum, t) => sum + Math.max(t.owed_cents, 0), 0))}</p>
+                <OwedTiles tabs={owed} now={now} />
+              </section>
+            )}
             <section className="card">
               {people.data.length ? (
                 <>
@@ -48,6 +60,7 @@ export function People({ now, notify }: { now: string; notify: (message: ToastMe
                 </ul>
               </details>
             )}
+            <a className="btn quiet" href="#convite">Tenho um convite</a>
           </>
         )}
       </div>

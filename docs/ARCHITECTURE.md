@@ -139,6 +139,18 @@ consulta soma os lançamentos de novo, então uma correção vale em todo lugar 
   da fatura.
 - **Saldo e atraso** são calculados a cada consulta, como o ciclo. Nada fica gravado.
 
+### Comandas ligadas
+
+- A tabela `links` junta a pessoa de uma comanda à conta de quem aceitou o convite. Guarda também o pagamento
+  avisado, que só vira lançamento quando o dono confirma.
+- **Leitura:** a função `owed`, em `store/links.go`, é o único lugar em que o app lê em nome de outra pessoa. O
+  dono e a comanda saem de um vínculo que o banco só entrega a quem o aceitou, e o que sai dela é uma lista
+  fechada de campos, sem IDs do dono.
+- **No ciclo de quem deve,** a função `linked_debts` do banco devolve só dias e valores do que a pessoa conta.
+- `link_counting` guarda desde quando a comanda conta, então mudar de ideia não mexe nos ciclos que fecharam.
+- `kept_debts` guarda o que já contou quando o vínculo acaba. É a única conta que fica gravada: a comanda deixa
+  de estar ao alcance, e sem a cópia os ciclos anteriores de quem devia mudariam.
+
 ## Offline
 
 Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compras.
@@ -218,12 +230,18 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
   nunca recebe essa credencial.
 - O app não inicia se o seu papel puder ignorar o Row-Level Security ou se faltar migração.
 - Login e reconhecimento da sessão acontecem antes de se saber quem é o usuário, e a tarefa dos
-  avisos não tem usuário. Só três funções no banco passam pela barreira para isso: `auth_sign_in`,
+  avisos não tem usuário. Três funções no banco passam pela barreira para isso: `auth_sign_in`,
   `auth_session` e `push_users`, que devolve apenas os IDs de quem ligou os avisos.
+- Outras quatro ligam duas pessoas, e conferem quem pede: `invitation` diz quem convidou a quem tem o código,
+  `accept_invitation` cria o vínculo, `linked_debts` soma o que a pessoa conta, e `keep_debts` guarda isso
+  antes de o vínculo acabar.
+- Quem aceitou alcança a linha do vínculo por políticas próprias, mas não pode criar uma nem trocar quem está
+  nela: essas colunas não têm permissão, e só `accept_invitation` as grava.
+- O código do convite tem 40 bits, serve uma vez e vence em 7 dias. Só quem já entrou no app pode tentá-lo.
 
 **Dados**
 - O app não pede CPF, senha de banco nem número de cartão.
-- De outras pessoas, guarda só o nome.
+- De outras pessoas, guarda só o nome. Uma comanda ligada mostra a cada lado o nome da conta do outro.
 - Logs não trazem valores, descrições nem e-mails.
 - Os testes usam só dados fictícios. O `.gitignore` recusa extratos, e o CI procura segredos.
 

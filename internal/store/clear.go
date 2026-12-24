@@ -25,6 +25,8 @@ func (s *Store) ClearRecords(ctx context.Context, userID uuid.UUID) error {
 			return err
 		}
 		for _, sql := range []string{
+			keepAll,
+			`DELETE FROM kept_debts WHERE user_id = $1`,
 			// The IDs stay, as in forever: a phone may still be sending one of them.
 			`WITH gone AS (DELETE FROM transactions WHERE user_id = $1 RETURNING id, plan_id)
 				INSERT INTO deleted (user_id, id) SELECT $1, id FROM gone WHERE plan_id IS NULL ON CONFLICT DO NOTHING`,

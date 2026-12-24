@@ -460,14 +460,16 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 			FROM import_entries e LEFT JOIN people w ON w.user_id = $1 AND w.id = (e.before->>'person_id')::uuid
 			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = t.id`, `
 			DELETE FROM shares s USING import_entries e
-			WHERE s.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = s.transaction_id`, `
+			WHERE s.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'link' AND e.transaction_id = s.transaction_id
+				AND NOT coalesce(e.before->'shares', '[]') @> jsonb_build_array(jsonb_build_object('person_id', s.person_id))`, `
 			INSERT INTO shares (user_id, transaction_id, person_id, amount_cents)
 			SELECT $1, t.id, w.id, (part->>'amount_cents')::bigint
 			FROM import_entries e
 			JOIN transactions t ON t.user_id = $1 AND t.id = e.transaction_id
 			CROSS JOIN jsonb_array_elements(coalesce(e.before->'shares', '[]')) part
 			JOIN people w ON w.user_id = $1 AND w.id = (part->>'person_id')::uuid
-			WHERE e.user_id = $1 AND e.import_id = $2 AND e.action = 'link'`, `
+			WHERE e.user_id = $1 AND e.import_id = $2 AND e.action = 'link'
+			ON CONFLICT (user_id, transaction_id, person_id) DO UPDATE SET amount_cents = excluded.amount_cents`, `
 			DELETE FROM transactions t USING import_entries e
 			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.action = 'create' AND e.transaction_id = t.id`,
 			`DELETE FROM plans WHERE user_id = $1 AND import_id = $2`,

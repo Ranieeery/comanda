@@ -598,6 +598,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/people/{id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a code with which the person sees this tab in their own account. It takes the place of the one before. */
+        post: operations["invitePerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End the invitation or the link. The tab stays as it is. */
+        delete: operations["unlinkPerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Say if a payment was received. Only then it enters the tab. */
+        put: operations["answerClaim"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tell who invites. Nothing else shows before accepting. */
+        post: operations["previewInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link the tab to the account of the user. Accepting again gives the same link. */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOwed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owed/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get: operations["getOwed"];
+        /** Decide if the tab counts in what can still be spent, from the current cycle on. */
+        put: operations["setCounting"];
+        post?: never;
+        /** Stop seeing the tab. What already counted goes on counting. */
+        delete: operations["leaveOwed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owed/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Record that the user looked at what is new. */
+        put: operations["seeOwed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owed/{id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Tell the owner of the tab about a payment. It takes the place of the one that waits. */
+        put: operations["claimPayment"];
+        post?: never;
+        delete: operations["dropClaim"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/suggestion": {
         parameters: {
             query?: never;
@@ -1160,13 +1325,102 @@ export interface components {
             late_cents: number;
             /** Format: date */
             late_since: string | null;
-            /** @description What enters the tab in each of the next cycles. */
-            next: {
-                cycle: components["schemas"]["Month"];
-                /** Format: int64 */
+            /**
+             * Format: date
+             * @description Of the first debt to pay that is not late.
+             */
+            due: string | null;
+            next: components["schemas"]["NextDebts"];
+            link: null | components["schemas"]["Link"];
+        };
+        /** @description Who else sees a tab, or was invited to. */
+        Link: {
+            /** @description Of the account that accepted. null while it is only an invitation. */
+            name: string | null;
+            code: string | null;
+            /** Format: date-time */
+            until: string | null;
+            claim: null | components["schemas"]["Claim"];
+        };
+        /** @description A payment that the person says was made. It is not in the tab yet. */
+        Claim: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            amount_cents: number;
+            /** Format: date */
+            date: string;
+            /** @description The owner did not find it. */
+            refused: boolean;
+            match: null | {
+                /** Format: uuid */
+                transaction_id: string;
+                /** Format: date */
+                date: string;
+                description: string;
+            };
+        };
+        /** @description The tab that someone else has for the user, and all that shows of that person. */
+        Owed: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: number;
+            closed: boolean;
+            /**
+             * Format: int64
+             * @description Until this cycle of the owner. Negative when paid in advance.
+             */
+            owed_cents: number;
+            /** Format: int64 */
+            late_cents: number;
+            /** Format: date */
+            late_since: string | null;
+            /** Format: date */
+            due: string | null;
+            next: components["schemas"]["NextDebts"];
+            /** @description In what the user can still spend. */
+            counts: boolean;
+            /** @description Something entered since the user last looked. */
+            news: boolean;
+            claim: null | components["schemas"]["OwedClaim"];
+        };
+        OwedClaim: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            amount_cents: number;
+            /** Format: date */
+            date: string;
+            /** @description The owner did not find it. */
+            refused: boolean;
+        };
+        OwedTab: {
+            tab: components["schemas"]["Owed"];
+            /** @description Until this cycle, newest first. They add up to what is owed. */
+            items: {
+                /** Format: date */
+                date: string;
+                description: string;
+                installment: null | {
+                    number: number;
+                    count: number;
+                };
+                /**
+                 * Format: int64
+                 * @description Negative when it was paid or refunded.
+                 */
                 amount_cents: number;
+                payment: boolean;
+                new: boolean;
             }[];
         };
+        /** @description What enters the tab in each of the next cycles. */
+        NextDebts: {
+            cycle: components["schemas"]["Month"];
+            /** Format: int64 */
+            amount_cents: number;
+        }[];
         Tab: {
             person: components["schemas"]["Person"];
             /** @description Until this cycle, newest first. */
@@ -1285,6 +1539,11 @@ export interface components {
             installments_cents: number;
             /** Format: int64 */
             occasional_cents: number;
+            /**
+             * Format: int64
+             * @description From the tabs that others have for the user, when they count.
+             */
+            tabs_cents: number;
             /**
              * Format: int64
              * @description Only for information. The income of the plan is the one that counts.
@@ -2819,6 +3078,353 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    invitePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation, which works once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description The tab is already linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlinkPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    answerClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                    received: boolean;
+                    /**
+                     * Format: uuid
+                     * @description The one that is already recorded, which becomes the payment.
+                     */
+                    transaction_id: string | null;
+                    /**
+                     * Format: uuid
+                     * @description Where a new one goes.
+                     */
+                    account_id: string | null;
+                    /** @description Of the new one. */
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payment is no longer waiting for an answer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Upper or lower case, with or without the hyphen. */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Who invites */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string;
+                    };
+                };
+            };
+            /** @description The invitation is of the user */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Upper or lower case, with or without the hyphen. */
+                    code: string;
+                    /** @description If the tab counts in what can still be spent. */
+                    counts: boolean;
+                    /** Format: date */
+                    today: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["ID"];
+            /** @description The user already sees another tab of the same person */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOwed: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tabs that others have for the user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Owed"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOwed: {
+        parameters: {
+            query: {
+                today: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the user consumed and paid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwedTab"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setCounting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    counts: boolean;
+                    /** Format: date */
+                    today: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    leaveOwed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Left */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    seeOwed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    claimPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: int64 */
+                    amount_cents: number;
+                    /** Format: date */
+                    date: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Told */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dropClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

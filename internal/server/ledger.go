@@ -242,7 +242,8 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, status int, body
 		problem(w, http.StatusGone, err.Error())
 	case errors.Is(err, store.ErrNameTaken), errors.Is(err, store.ErrAccountInUse),
 		errors.Is(err, store.ErrStaleReview), errors.Is(err, store.ErrNotLatest), errors.Is(err, store.ErrBadClosing),
-		errors.Is(err, store.ErrPersonInUse), errors.Is(err, store.ErrTabOpen), errors.Is(err, store.ErrNotEnough):
+		errors.Is(err, store.ErrPersonInUse), errors.Is(err, store.ErrTabOpen), errors.Is(err, store.ErrNotEnough),
+		errors.Is(err, store.ErrLinked), errors.Is(err, store.ErrOwnInvitation), errors.Is(err, store.ErrStaleClaim):
 		problem(w, http.StatusConflict, err.Error())
 	case errors.Is(err, store.ErrUnknownAccount):
 		invalid{"account_id": "does not exist"}.answered(w)

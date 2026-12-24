@@ -8,6 +8,7 @@ import { asks, cyclesUntil, lacking, percent, perCycle, planOf, room, savedIn } 
 import { setHidden } from './hidden'
 import { firstOf, invoicesOf } from './invoices'
 import { amount, money, roughly, typedCents } from './money'
+import { check } from './owed'
 import { paceOf } from './pace'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
 import { byCategory, categoriesBefore, changeOf, matching, noCategory, spentIn } from './summary'
@@ -294,5 +295,13 @@ describe('shares', () => {
     const shares = [{ person_id: 'a', amount_cents: 300 }]
     expect(ownCents({ amount_cents: -1000, shares })).toBe(-700)
     expect(ownCents({ amount_cents: 1000, shares })).toBe(700)
+  })
+})
+
+describe('checking a tab of someone else', () => {
+  it('adds up what was bought, given back and paid', () => {
+    const item = (amount_cents: number, payment = false) => ({ date: '2026-12-22', description: 'x', installment: null, amount_cents, payment, new: false })
+    expect(check([item(6000), item(1500), item(-500), item(-2500, true)])).toEqual({ bought: 7500, refunded: 500, paid: 2500 })
+    expect(check([])).toEqual({ bought: 0, refunded: 0, paid: 0 })
   })
 })

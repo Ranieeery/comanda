@@ -1,8 +1,8 @@
 import { Icon } from './icons'
 
-export type Screen = 'inicio' | 'extrato' | 'faturas' | 'ajustes' | 'importar' | 'plano' | 'saidas' | 'ciclos' | 'comandas' | 'comanda' | 'metas' | 'meta'
+export type Screen = 'inicio' | 'extrato' | 'faturas' | 'ajustes' | 'importar' | 'plano' | 'saidas' | 'ciclos' | 'comandas' | 'comanda' | 'devo' | 'convite' | 'metas' | 'meta'
 
-const parents: Partial<Record<Screen, Screen>> = { importar: 'extrato', plano: 'inicio', saidas: 'inicio', ciclos: 'inicio', metas: 'inicio', meta: 'inicio', comanda: 'comandas' }
+const parents: Partial<Record<Screen, Screen>> = { importar: 'extrato', plano: 'inicio', saidas: 'inicio', ciclos: 'inicio', metas: 'inicio', meta: 'inicio', comanda: 'comandas', devo: 'comandas', convite: 'comandas' }
 
 export function Nav({ screen, add }: { screen: Screen; add: () => void }) {
   const link = (to: Screen, icon: 'home' | 'list' | 'bars' | 'settings' | 'tab', label: string, className?: string) => (

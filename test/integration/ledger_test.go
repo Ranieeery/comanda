@@ -55,15 +55,21 @@ func call[T any](c *client, status int, method, path string, body any) (out T) {
 // twoUsers returns clients of the same app, signed in as different people.
 func twoUsers(t *testing.T) (ana, bia *client, db database) {
 	t.Helper()
+	all, db := users(t, "ana", "bia")
+	return all[0], all[1], db
+}
+
+func users(t *testing.T, names ...string) (all []*client, db database) {
+	t.Helper()
 	db = migratedDatabase(t)
 	s := open(t, db.app)
 	h := server.New(s, server.Options{})
-	signedIn := func(name string) *client {
+	for _, name := range names {
 		token, err := s.SignIn(t.Context(), "test", name, name, store.Login{})
 		must(t, err)
-		return &client{t: t, h: h, cookie: &http.Cookie{Name: "session", Value: token}}
+		all = append(all, &client{t: t, h: h, cookie: &http.Cookie{Name: "session", Value: token}})
 	}
-	return signedIn("ana"), signedIn("bia"), db
+	return all, db
 }
 
 func (c *client) account(kind, name string) store.Account {

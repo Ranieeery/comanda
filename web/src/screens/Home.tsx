@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from 'react'
 
 import type { Account, Cycle, Transaction } from '../api/client'
-import { useAccounts, useCategories, type useCycle, useGoals, useMe, usePeople, usePlans, useTransactions } from '../api/queries'
+import { useAccounts, useCategories, type useCycle, useGoals, useMe, useOwed, usePeople, usePlans, useTransactions } from '../api/queries'
 import { BudgetDialog } from '../components/BudgetDialog'
 import { CardLimit } from '../components/CardLimit'
 import { CategoryList } from '../components/CategoryList'
+import { ClaimCards } from '../components/ClaimCards'
 import { ClosedCycle } from '../components/ClosedCycle'
 import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
@@ -14,7 +15,8 @@ import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
 import { missingIn } from '../components/MissingList'
 import { PaceCard } from '../components/PaceCard'
 import { PendingList } from '../components/PendingList'
-import { PeopleTiles } from '../components/PeopleTiles'
+import { owedNote, PeopleTiles } from '../components/PeopleTiles'
+import { RefusedClaim } from '../components/RefusedClaim'
 import { Slip } from '../components/Slip'
 import type { ToastMessage } from '../components/Toast'
 import { TransactionList } from '../components/TransactionList'
@@ -40,6 +42,8 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const accounts = useAccounts()
   const pending = usePending(useMe().data?.id)
   const goals = useGoals(now).data
+  const people = usePeople(now).data ?? []
+  const owed = useOwed(now).data ?? []
   const [planning, setPlanning] = useState(false)
   const missing = missingIn(usePlans(cycle).data ?? []).length
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
@@ -67,6 +71,8 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
               <button className="btn" onClick={() => setPlanning(true)}>Calcular quanto posso gastar</button>
             )}
             {cycle.current && goals && <ClosedCycle goals={goals} now={now} notify={notify} />}
+            {cycle.current && <ClaimCards people={people} now={now} notify={notify} />}
+            {cycle.current && owed.map((t) => <RefusedClaim key={t.id} tab={t} now={now} notify={notify} />)}
             {cycle.current && missing > 0 && (
               <div className="card tight">
                 <a className="row" href="#faturas">
@@ -83,6 +89,24 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cards.map((account) => (
               <CardLimit key={account.id} cycle={cycle} account={account} transactions={transactions.data} several={cards.length > 1} now={now} link notify={notify} />
             ))}
+            {cycle.current && owed.some((t) => t.owed_cents > 0) && (
+              <section className="card">
+                <div className="head"><h2>Para pagar</h2></div>
+                <ul className="rows">
+                  {owed.filter((t) => t.owed_cents > 0).map((t) => (
+                    <li key={t.id}>
+                      <a className="row" href={`#devo/${t.id}`}>
+                        <span>
+                          <b>{t.name}</b>
+                          <small className={t.late_cents > 0 ? 'late' : undefined}>{t.claim && !t.claim.refused ? 'Esperando confirmar' : owedNote(t, now)}</small>
+                        </span>
+                        <span>{money(t.owed_cents)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {cycle.current && goals && goals.goals.length > 0 && (
               <section className="card">
                 <div className="head">

@@ -218,6 +218,7 @@ func TestEveryTableIsExported(t *testing.T) {
 		"identities", "sessions", // the login
 		"import_entries", "deleted", // only the fingerprints of files, and IDs
 		"locks", "push_keys", "push_devices", // only work in the browser that gave them
+		"links", "link_counting", // only join two accounts. The tab is exported by its owner.
 	}
 	var all map[string]any
 	must(t, json.NewDecoder(c.do("GET", "/api/export?format=json").Body).Decode(&all))

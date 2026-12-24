@@ -19,7 +19,7 @@ the phone without a connection, and the data can be exported or deleted. See the
   already spent in the cycle.
 - **Installments:** what is coming, when each plan ends and how much it frees per month.
 - **Tabs with other people:** assign all or part of a purchase to someone and track what they
-  owe you, installment by installment.
+  owe you, installment by installment. Invite them, and they see the same tab in their own app.
 - **Goals:** decide, when a cycle ends, what the money you saved is for.
 - **Bank import:** Nubank OFX files, card and account, reviewed before anything is saved.
 - **Notifications:** the day before something falls due, and when someone is late.

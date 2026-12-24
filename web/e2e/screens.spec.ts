@@ -1,27 +1,32 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect } from '@playwright/test'
+import { expect, type Page, type TestInfo } from '@playwright/test'
 
-import { add, choose, dialog, open, signIn, test } from './helpers'
+import { add, choose, dialog, friendPage, open, signIn, test } from './helpers'
 
 // These only read what app.spec.ts left behind, so they can run at the same time.
 test.describe.configure({ mode: 'parallel' })
+
+/** Looks at a screen in every width, with a picture of each one. */
+function checker(page: Page, info: TestInfo) {
+  return async (name: string) => {
+    for (const width of [1360, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      const wide = await page.evaluate(() =>
+        [...document.querySelectorAll('main *, dialog *')].filter((e) => !e.closest('.sr') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'SELECT'))).map((e) => `${e.className || e.tagName}: ${e.textContent?.slice(0, 40)}`))
+      expect(wide, `${name} at ${width}`).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} at ${width}`).toBeLessThanOrEqual(0)
+      await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true })
+    }
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  }
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`every screen is accessible and fits, ${colorScheme}`, async ({ page }, info) => {
     test.setTimeout(120_000) // many screens and sizes
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-    const check = async (name: string) => {
-      for (const width of [1360, 390, 320]) {
-        await page.setViewportSize({ width, height: 844 })
-        const wide = await page.evaluate(() =>
-          [...document.querySelectorAll('main *, dialog *')].filter((e) => !e.closest('.sr') && (e.getBoundingClientRect().right > innerWidth + 1 || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && e.tagName !== 'SELECT'))).map((e) => `${e.className || e.tagName}: ${e.textContent?.slice(0, 40)}`))
-        expect(wide, `${name} at ${width}`).toEqual([])
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} at ${width}`).toBeLessThanOrEqual(0)
-        await page.screenshot({ path: info.outputPath(`${name}-${width}.png`), fullPage: true })
-      }
-      const { violations } = await new AxeBuilder({ page }).analyze()
-      expect(violations.map((v) => `${name}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
-    }
+    const check = checker(page, info)
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
     await check('sign-in')
@@ -203,5 +208,93 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByText('Não consigo desbloquear').click()
     await expect(page.getByRole('alert')).toBeVisible()
     await check('locked')
+  })
+
+  test(`a tab in two accounts is accessible and fits, ${colorScheme}`, async ({ page, browser }, info) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const check = checker(page, info)
+    await signIn(page)
+    await page.goto('/#comandas')
+    await page.getByRole('link', { name: /^Ana/ }).click()
+    // The answers are made up, because both themes use the same tab at the same time.
+    const link = async (change: object | null) => {
+      await page.unroute('**/api/people**')
+      await page.route('**/api/people**', async (route) => {
+        const response = await route.fetch()
+        const got = await response.json()
+        for (const p of Array.isArray(got) ? got : [got.person]) if (p.name === 'Ana') p.link = change && { name: null, code: null, until: null, claim: null, ...change }
+        await route.fulfill({ response, json: got })
+      })
+      await page.reload()
+    }
+    await link(null)
+    await page.getByRole('button', { name: 'Convidar Ana' }).click()
+    await check('invite')
+    await page.keyboard.press('Escape')
+    await link({ code: '7K2MQ9XD', until: '2027-01-05T12:00:00Z' })
+    await expect(page.getByRole('heading', { name: 'Convite esperando Ana' })).toBeVisible()
+    await check('invited')
+    await page.getByRole('button', { name: 'Ver convite' }).click()
+    await check('code')
+    await page.keyboard.press('Escape')
+    const claim = { id: crypto.randomUUID(), amount_cents: 123456, date: '2026-12-22', refused: false, match: { transaction_id: crypto.randomUUID(), date: '2026-12-22', description: 'Transferência recebida de um nome bem comprido' } }
+    await link({ name: 'Ana Prado de Nome Bem Comprido', claim })
+    await expect(page.getByRole('heading', { name: /^Ligada/ })).toBeVisible()
+    await check('linked')
+    await page.getByRole('button', { name: 'Recebi', exact: true }).click()
+    await check('received')
+    await page.getByLabel(/^É outro/).check()
+    await check('received-new')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Desligar' }).click()
+    await check('unlink')
+
+    const friend = await friendPage(browser)
+    await friend.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    const see = checker(friend, info)
+    const month = { cycle: '2027-02', amount_cents: 1000 }
+    const tab = { id: crypto.randomUUID(), name: 'Carla Nogueira de Nome Bem Comprido', color: 0, closed: false, owed_cents: 123456, late_cents: 0, late_since: null, due: '2027-01-04', next: [month, { ...month, cycle: '2027-03' }], counts: true, news: true, claim: null }
+    const item = { date: '2026-12-22', description: 'Jantar', installment: null, amount_cents: 60000, payment: false, new: true }
+    const items = [item, { ...item, description: 'Uma compra de nome bem comprido na loja', installment: { number: 10, count: 12 }, amount_cents: 88456, new: false }, { ...item, amount_cents: -5000, new: false }, { ...item, payment: true, amount_cents: -20000, new: false }]
+    const owed = async (change: object) => {
+      await friend.unroute('**/api/owed**')
+      await friend.route('**/api/owed**', (route) => {
+        const now = { ...tab, ...change }
+        const { pathname } = new URL(route.request().url())
+        return pathname.endsWith('/seen') ? route.fulfill({ status: 204 }) : route.fulfill({ json: pathname.endsWith('/owed') ? [now] : { tab: now, items } })
+      })
+      await friend.reload()
+    }
+    await friend.route('**/api/invitations/preview', (route) => route.fulfill({ json: { name: tab.name } }))
+    await friend.goto('/#convite/7K2MQ9XD')
+    await expect(friend.getByRole('button', { name: 'Aceitar' })).toBeVisible()
+    await see('invitation')
+    await friend.goto('/#convite')
+    await expect(friend.getByLabel('Código do convite')).toBeVisible()
+    await see('invitation-code')
+    await friend.goto('/#comandas')
+    await owed({})
+    await expect(friend.locator('.mini').first()).toBeVisible()
+    await see('owed-list')
+    await friend.goto(`/#devo/${tab.id}`)
+    await friend.getByRole('button', { name: 'Conferir a conta' }).click()
+    await see('owed')
+    await friend.getByRole('button', { name: 'Já paguei' }).click()
+    await see('pay')
+    await friend.keyboard.press('Escape')
+    await friend.getByRole('button', { name: 'Sair desta comanda' }).click()
+    await see('leave')
+    const said = { id: crypto.randomUUID(), amount_cents: 123456, date: '2026-12-22', refused: false }
+    await owed({ claim: said, late_cents: 5000, late_since: '2026-12-01', news: false })
+    await expect(friend.getByRole('heading', { name: /^Esperando/ })).toBeVisible()
+    await see('owed-waiting')
+    await owed({ claim: { ...said, refused: true } })
+    await expect(friend.getByRole('heading', { name: /não encontrou/ })).toBeVisible()
+    await see('owed-refused')
+    await friend.goto('/#inicio')
+    await expect(friend.getByRole('heading', { name: 'Para pagar' })).toBeVisible()
+    await see('owed-home')
+    await friend.context().close()
   })
 }

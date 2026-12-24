@@ -68,6 +68,7 @@ type Balance struct {
 	OwedCents int64       `json:"owed_cents"` // until this cycle, negative when paid in advance
 	LateCents int64       `json:"late_cents"`
 	LateSince *date.Date  `json:"late_since"`
+	Due       *date.Date  `json:"due"` // of the first debt to pay that is not late
 	Next      []CycleDebt `json:"next"`
 }
 
@@ -108,10 +109,14 @@ func Owe(debts []Debt, current date.Month, today date.Date) Balance {
 	b.OwedCents = -paid
 	for _, d := range owed {
 		b.OwedCents += d.AmountCents
-		if b.OwedCents > 0 && d.Due.Before(today) {
+		switch {
+		case b.OwedCents <= 0:
+		case d.Due.Before(today):
 			if b.LateCents = b.OwedCents; b.LateSince == nil {
 				b.LateSince = &d.Due
 			}
+		case b.Due == nil:
+			b.Due = &d.Due
 		}
 	}
 	for cycle, cents := range next {

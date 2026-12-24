@@ -224,6 +224,42 @@ export const useUpdatePerson = (today: string) =>
     send(api.PUT('/api/people/{id}', { params: { path: { id }, query: { today } }, body })))
 export const useDeletePerson = () => useChange((id: string) => send(api.DELETE('/api/people/{id}', { params: { path: { id } } })))
 
+type ClaimAnswer = { id: string; received: boolean; transaction_id: string | null; account_id: string | null; description: string }
+
+export const useInvite = () => useChange((id: string) => send(api.POST('/api/people/{id}/invitation', { params: { path: { id } } })))
+export const useUnlink = () => useChange((id: string) => send(api.DELETE('/api/people/{id}/link', { params: { path: { id } } })))
+export const useAnswerClaim = () =>
+  useChange(({ person, ...body }: ClaimAnswer & { person: string }) => send(api.PUT('/api/people/{id}/claim', { params: { path: { id: person } }, body })))
+
+/** The tabs that others have for the user. */
+export const useOwed = (today: string) =>
+  useQuery({ queryKey: ['owed'], queryFn: () => send(api.GET('/api/owed', { params: { query: { today } } })) })
+export const useOwedTab = (id: string, today: string) =>
+  useQuery({ queryKey: ['owed-tab', id], queryFn: () => send(api.GET('/api/owed/{id}', { params: { path: { id }, query: { today } } })) })
+/** Who invites. Asked again each time, because it may have expired. */
+export const useInvitation = (code: string) =>
+  useQuery({ queryKey: ['invitation', code], enabled: !!code, gcTime: 0, queryFn: () => send(api.POST('/api/invitations/preview', { body: { code } })) })
+export const useAcceptInvitation = () =>
+  useChange((body: { code: string; counts: boolean; today: string }) => send(api.POST('/api/invitations/accept', { body })))
+export const useSetCounting = () =>
+  useChange(({ id, ...body }: { id: string; counts: boolean; today: string }) => send(api.PUT('/api/owed/{id}', { params: { path: { id } }, body })))
+export const useLeaveOwed = () => useChange((id: string) => send(api.DELETE('/api/owed/{id}', { params: { path: { id } } })))
+/** Only the list is read again, so that the marks stay while the person looks at them. */
+export function useSeeOwed() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => send(api.PUT('/api/owed/{id}/seen', { params: { path: { id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['owed'] }),
+  })
+}
+/** The claim goes first: if the second one fails, trying again repeats both with the same IDs. */
+export const useClaim = () =>
+  useChange(async ({ tab, claim, pix }: { tab: string; claim: { id: string; amount_cents: number; date: string }; pix?: NewTransaction }) => {
+    await send(api.PUT('/api/owed/{id}/claim', { params: { path: { id: tab } }, body: claim }))
+    if (pix) await send(api.POST('/api/transactions', { body: pix }))
+  })
+export const useDropClaim = () => useChange((id: string) => send(api.DELETE('/api/owed/{id}/claim', { params: { path: { id } } })))
+
 /** The notifications of this device. The browser may have changed the address, or the person may
  * have signed in again: then the service needs to know it. */
 export const usePush = () =>

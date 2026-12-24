@@ -99,7 +99,16 @@ func (s *Store) EndDevice(ctx context.Context, userID, id uuid.UUID) error {
 
 // DeleteUser removes the person and everything that belongs to them.
 func (s *Store) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	return s.delete(ctx, id, `DELETE FROM users WHERE id = $1`)
+	return s.as(ctx, id, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, keepAll, id); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return err
+	})
 }
 
 func (s *Store) User(ctx context.Context, id uuid.UUID) (User, error) {

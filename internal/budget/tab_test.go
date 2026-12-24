@@ -44,17 +44,18 @@ func TestWhatSomeoneOwes(t *testing.T) {
 		today            string
 		owed, late, next int64
 		since            string
+		due              string
 	}{
-		"nothing":               {nil, "2026-12-23", 0, 0, 0, ""},
-		"not due yet":           {[]Debt{december, january}, "2026-12-23", 5000, 0, 700, ""},
-		"on the due date":       {[]Debt{december}, "2027-01-01", 5000, 0, 0, ""},
-		"late":                  {[]Debt{january, december, november}, "2026-12-23", 8000, 3000, 700, "2026-12-01"},
-		"paid a part":           {[]Debt{december, november, pay(1000)}, "2026-12-23", 7000, 2000, 0, "2026-12-01"},
-		"paid the oldest":       {[]Debt{december, november, pay(3000)}, "2026-12-23", 5000, 0, 0, ""},
-		"everything late":       {[]Debt{december, november, pay(3500)}, "2027-01-02", 4500, 4500, 0, "2027-01-01"},
-		"paid in advance":       {[]Debt{december, january, pay(6000)}, "2026-12-23", -1000, 0, 700, ""},
-		"a refund gives back":   {[]Debt{november, {Cycle: month("2027-01"), Due: day("2027-01-01"), AmountCents: -3000}}, "2026-12-23", 0, 0, 0, ""},
-		"a refund of next time": {[]Debt{november, {Cycle: month("2027-02"), Due: day("2027-02-01"), AmountCents: -100}}, "2026-12-01", 3000, 0, -100, ""},
+		"nothing":               {nil, "2026-12-23", 0, 0, 0, "", ""},
+		"not due yet":           {[]Debt{december, january}, "2026-12-23", 5000, 0, 700, "", "2027-01-01"},
+		"on the due date":       {[]Debt{december}, "2027-01-01", 5000, 0, 0, "", "2027-01-01"},
+		"late":                  {[]Debt{january, december, november}, "2026-12-23", 8000, 3000, 700, "2026-12-01", "2027-01-01"},
+		"paid a part":           {[]Debt{december, november, pay(1000)}, "2026-12-23", 7000, 2000, 0, "2026-12-01", "2027-01-01"},
+		"paid the oldest":       {[]Debt{december, november, pay(3000)}, "2026-12-23", 5000, 0, 0, "", "2027-01-01"},
+		"everything late":       {[]Debt{december, november, pay(3500)}, "2027-01-02", 4500, 4500, 0, "2027-01-01", ""},
+		"paid in advance":       {[]Debt{december, january, pay(6000)}, "2026-12-23", -1000, 0, 700, "", ""},
+		"a refund gives back":   {[]Debt{november, {Cycle: month("2027-01"), Due: day("2027-01-01"), AmountCents: -3000}}, "2026-12-23", 0, 0, 0, "", ""},
+		"a refund of next time": {[]Debt{november, {Cycle: month("2027-02"), Due: day("2027-02-01"), AmountCents: -100}}, "2026-12-01", 3000, 0, -100, "", "2026-12-01"},
 	} {
 		got := Owe(c.debts, month("2027-01"), day(c.today))
 		var next int64
@@ -64,6 +65,13 @@ func TestWhatSomeoneOwes(t *testing.T) {
 		since := ""
 		if got.LateSince != nil {
 			since = got.LateSince.String()
+		}
+		due := ""
+		if got.Due != nil {
+			due = got.Due.String()
+		}
+		if due != c.due {
+			t.Errorf("%s: due on %q, want %q", name, due, c.due)
 		}
 		if got.OwedCents != c.owed || got.LateCents != c.late || next != c.next || since != c.since {
 			t.Errorf("%s: owes %d, late %d since %q, next %d", name, got.OwedCents, got.LateCents, since, next)

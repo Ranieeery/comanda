@@ -177,6 +177,22 @@ main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inse
 .after b { flex: none; font-weight: 600; }
 .after .over { color: var(--bad); }
 
+/* A tab in two accounts */
+.code { padding: 14px; border-radius: 14px; background: var(--bg); font-size: 26px; font-weight: 600; letter-spacing: .06em; text-align: center; }
+.sees ul { display: grid; gap: 8px; }
+.sees b + ul { margin-top: 8px; }
+.sees li { display: flex; gap: 10px; }
+.sees svg { flex: none; margin-top: 2px; }
+.after-list { margin-top: 14px; }
+.picks { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pick { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; cursor: pointer; }
+.pick + .pick { border-top: 1px solid var(--line); }
+.pick input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--ink); }
+.pick small { display: block; font-size: 14px; color: var(--soft); }
+.items .new { margin-left: 8px; font-size: 14px; font-weight: 600; }
+form.plain { padding: 0; }
+.card > .two { margin-top: 14px; }
+
 /* Lists */
 .rows li { border-top: 1px solid var(--line); }
 .rows li:first-child, .rows .day, .rows .day + li { border-top: 0; }
@@ -194,7 +210,7 @@ main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inse
 .btn:hover:enabled { opacity: .9; }
 .btn.quiet { background: var(--well); color: var(--ink); }
 section > .btn { margin-top: 12px; }
-.page > .two .btn.quiet, .sign-in > .btn.quiet { background: var(--card); }
+.page > .two .btn.quiet, .page > .btn.quiet, .sign-in > .btn.quiet { background: var(--card); }
 
 /* Navigation */
 nav { position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); max-width: 536px; margin: auto; padding: 6px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); box-shadow: 0 6px 28px rgb(0 0 0 / .18); }

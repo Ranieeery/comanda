@@ -19,9 +19,11 @@ import { Budget } from './screens/Budget'
 import { Goals, GoalScreen } from './screens/Goals'
 import { Home } from './screens/Home'
 import { ImportScreen } from './screens/ImportScreen'
+import { Invitation } from './screens/Invitation'
 import { Invoices } from './screens/Invoices'
 import { Locked } from './screens/Locked'
 import { Outflows } from './screens/Outflows'
+import { OwedScreen } from './screens/OwedScreen'
 import { PastCycles } from './screens/PastCycles'
 import { People } from './screens/People'
 import { returnKey } from './screens/Privacy'
@@ -44,7 +46,7 @@ export function App() {
 const titles: Record<Screen, string> = {
   inicio: 'Início', extrato: 'Extrato', faturas: 'Faturas', importar: 'Importar', ajustes: 'Ajustes',
   plano: 'Plano do ciclo', saidas: 'O que sai da conta', ciclos: 'Ciclos anteriores',
-  comandas: 'Comandas', comanda: 'Comanda', metas: 'Metas', meta: 'Meta',
+  comandas: 'Comandas', comanda: 'Comanda', devo: 'Comanda', convite: 'Convite', metas: 'Metas', meta: 'Meta',
 }
 
 function SignedIn({ user, readAt }: { user: User; readAt: number }) {
@@ -106,6 +108,8 @@ function SignedIn({ user, readAt }: { user: User; readAt: number }) {
         )}
         {screen === 'comandas' && <People now={now} notify={setToast} />}
         {screen === 'comanda' && <TabScreen key={id} id={id} now={now} add={edit} notify={setToast} />}
+        {screen === 'devo' && <OwedScreen key={id} id={id} now={now} notify={setToast} />}
+        {screen === 'convite' && <Invitation key={id} code={id} now={now} notify={setToast} />}
         {screen === 'metas' && <Goals now={now} notify={setToast} />}
         {screen === 'meta' && <GoalScreen key={id} id={id} now={now} notify={setToast} spend={edit} />}
         {screen === 'faturas' && <Invoices key={id} now={now} month={id} go={go} notify={setToast} />}

@@ -54,6 +54,7 @@ func New(db *store.Store, opts Options) http.Handler {
 	s.budgetRoutes(mux)
 	s.goalRoutes(mux)
 	s.peopleRoutes(mux)
+	s.linkRoutes(mux)
 	s.pushRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		problem(w, http.StatusNotFound, "no such operation")

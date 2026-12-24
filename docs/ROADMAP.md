@@ -79,7 +79,7 @@ daqui, amigos podem ser convidados.
 2. [x] Metas
 3. CSV de outros bancos
 4. Dados direto do Nubank, quando o MCP dele for liberado (D6)
-5. Amigos ligados às suas comandas
+5. [x] Amigos ligados às suas comandas
 6. [x] Bloqueio do app por biometria, e depois login próprio
 7. Investimentos
 8. Imposto de renda

@@ -26,7 +26,7 @@ só esconderia uma das duas coisas.
 
 ### D5. A comanda é o centro da divisão de gastos
 **Por quê:** dá nome ao app e descreve a relação inteira com uma pessoa, em vez de dívidas
-soltas. Pessoas não precisam de conta, mas poderão ser ligadas a uma no futuro.
+soltas. Pessoas não precisam de conta, mas podem ser ligadas a uma (D29).
 
 ### D6. Entrada manual e OFX
 **Descartado na v1:** CSV, Open Finance e leitura de notificações do banco.
@@ -153,3 +153,19 @@ também não é preciso decidir quem perde quando falta. Em troca, é um passo a
 **Descartado:** gravar o saldo guardado, e apagar a meta de vez.
 **Por quê:** o saldo sai dos ciclos que já fecharam, como tudo no app (D20), então corrigir uma compra antiga o
 corrige. Se a meta sumisse do banco, o que ela pagou voltaria a pesar nos ciclos, e o "posso gastar" mudaria.
+
+### D29. A comanda ligada é vista, não copiada
+**Descartado:** gravar em cada conta uma cópia dos lançamentos, e um espaço comum aos dois.
+**Por quê:** com uma fonte só, corrigir uma compra corrige os dois lados, e não há o que sincronizar. Quem usou o
+cartão não muda a comanda, porque quem paga o banco é o dono. O convite é um código, e não um e-mail, porque o
+app não guarda endereços.
+
+### D30. O pagamento avisado só vale quando confirmado
+**Descartado:** abater na hora em que a pessoa diz que pagou.
+**Por quê:** a comanda é a conta do dono, e só ele sabe se o dinheiro entrou. A confirmação também encontra o Pix que
+já veio no extrato, em vez de duplicar. Em troca, o saldo dos dois lados demora um toque a mais.
+
+### D31. O que se deve só conta no "posso gastar" de quem escolher
+**Descartado:** contar sempre, e nunca contar.
+**Por quê:** quem lança o Pix como gasto já tem o valor no ciclo, e contar a compra também o dobraria. Quem prefere ver
+o peso na hora da compra liga a opção, e o Pix passa a ser só movimento de dinheiro.

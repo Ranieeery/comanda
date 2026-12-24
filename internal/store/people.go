@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,7 @@ type Person struct {
 	Color  int       `json:"color"` // of the paper, from 0 to 2
 	Closed bool      `json:"closed"`
 	budget.Balance
+	Link *Link `json:"link"` // null when only the user sees the tab
 }
 
 // Tab is everything that a person consumed and paid until the current cycle, newest first.
@@ -40,6 +42,7 @@ type TabItem struct {
 	Installment   *Installment `json:"installment"`
 	AmountCents   int64        `json:"amount_cents"` // negative when it was paid or refunded
 	Payment       bool         `json:"payment"`
+	added         time.Time    // to the tab
 }
 
 func (s *Store) People(ctx context.Context, userID uuid.UUID, today date.Date) (people []Person, err error) {
@@ -93,12 +96,12 @@ func tabs(ctx context.Context, tx pgx.Tx, userID uuid.UUID, id *uuid.UUID, today
 	}
 
 	rows, err = tx.Query(ctx, `
-		SELECT x.person_id, x.owed, t.kind = 'repayment', t.id, t.account_id, t.cycle, t.date, t.description, t.plan_id, t.installment, p.count
+		SELECT x.person_id, x.owed, t.kind = 'repayment', t.id, t.account_id, t.cycle, t.date, t.description, t.plan_id, t.installment, p.count, x.added_at
 		FROM (
-			SELECT s.person_id, s.transaction_id, CASE WHEN t.amount_cents < 0 THEN s.amount_cents ELSE -s.amount_cents END AS owed
+			SELECT s.person_id, s.transaction_id, s.added_at, CASE WHEN t.amount_cents < 0 THEN s.amount_cents ELSE -s.amount_cents END AS owed
 			FROM shares s JOIN transactions t ON t.user_id = s.user_id AND t.id = s.transaction_id WHERE s.user_id = $1
 			UNION ALL
-			SELECT person_id, id, -amount_cents FROM transactions WHERE user_id = $1 AND person_id IS NOT NULL
+			SELECT person_id, id, created_at, -amount_cents FROM transactions WHERE user_id = $1 AND person_id IS NOT NULL
 		) x
 		JOIN transactions t ON t.user_id = $1 AND t.id = x.transaction_id
 		LEFT JOIN plans p ON p.user_id = $1 AND p.id = t.plan_id
@@ -115,7 +118,7 @@ func tabs(ctx context.Context, tx pgx.Tx, userID uuid.UUID, id *uuid.UUID, today
 	var cycle *date.Month
 	var plan *uuid.UUID
 	var number, count *int
-	if _, err := pgx.ForEachRow(rows, []any{&d.PersonID, &d.AmountCents, &d.Payment, &item.TransactionID, &account, &cycle, &item.Date, &item.Description, &plan, &number, &count}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&d.PersonID, &d.AmountCents, &d.Payment, &item.TransactionID, &account, &cycle, &item.Date, &item.Description, &plan, &number, &count, &item.added}, func() error {
 		d.Cycle = n.cycleOf(cycle, account, item.Date)
 		d.Due = n.calendarOf(account).Due(d.Cycle)
 		debts[d.PersonID] = append(debts[d.PersonID], d)
@@ -138,7 +141,7 @@ func tabs(ctx context.Context, tx pgx.Tx, userID uuid.UUID, id *uuid.UUID, today
 		p.Closed = p.Closed && !p.Owes() // the payment that settled it may have been deleted
 		all[i].Items = append(all[i].Items, items[id]...)
 	}
-	return all, nil
+	return all, links(ctx, tx, userID, all)
 }
 
 func (s *Store) CreatePerson(ctx context.Context, userID uuid.UUID, name string, today date.Date) (p Person, err error) {
@@ -188,19 +191,23 @@ func (s *Store) DeletePerson(ctx context.Context, userID, id uuid.UUID) error {
 
 // setShares replaces the parts of other people, and opens their tabs again.
 func setShares(ctx context.Context, tx pgx.Tx, userID, transactionID uuid.UUID, shares []budget.Share) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM shares WHERE user_id = $1 AND transaction_id = $2`, userID, transactionID); err != nil {
-		return err
-	}
 	return addShares(ctx, tx, userID, map[uuid.UUID][]budget.Share{transactionID: shares})
 }
 
+// addShares keeps the ones that exist, which know when they entered the tab.
 func addShares(ctx context.Context, tx pgx.Tx, userID uuid.UUID, all map[uuid.UUID][]budget.Share) error {
 	batch := &pgx.Batch{}
 	people := map[uuid.UUID]bool{}
 	for id, shares := range all {
+		in := make([]uuid.UUID, len(shares))
+		for i, s := range shares {
+			in[i] = s.PersonID
+		}
+		batch.Queue(`DELETE FROM shares WHERE user_id = $1 AND transaction_id = $2 AND person_id <> ALL($3)`, userID, id, in)
 		for _, s := range shares {
 			people[s.PersonID] = true
-			batch.Queue(`INSERT INTO shares (user_id, transaction_id, person_id, amount_cents) VALUES ($1, $2, $3, $4)`, userID, id, s.PersonID, s.AmountCents)
+			batch.Queue(`INSERT INTO shares (user_id, transaction_id, person_id, amount_cents) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (user_id, transaction_id, person_id) DO UPDATE SET amount_cents = $4`, userID, id, s.PersonID, s.AmountCents)
 		}
 	}
 	for id := range people {
@@ -276,13 +283,8 @@ func followShares(ctx context.Context, tx pgx.Tx, userID, planID uuid.UUID, shar
 		return err
 	}
 	all := map[uuid.UUID][]budget.Share{}
-	ids := make([]uuid.UUID, len(rest))
-	for i, t := range rest {
-		ids[i] = t.ID
+	for _, t := range rest {
 		all[t.ID] = budget.Split(shares, of, t.Cents)
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM shares WHERE user_id = $1 AND transaction_id = ANY($2)`, userID, ids); err != nil {
-		return err
 	}
 	return addShares(ctx, tx, userID, all)
 }

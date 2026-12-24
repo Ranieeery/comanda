@@ -58,6 +58,7 @@ type snapshot struct {
 	amounts   map[uuid.UUID][]since[int64]
 	entries   []budget.Entry
 	openings  map[uuid.UUID]map[date.Month]int64 // what was owed when each invoice opened, by card
+	owed      map[date.Month]int64               // in the tabs of others that the user counts
 }
 
 // since is a value that counts from a cycle on.
@@ -91,7 +92,9 @@ func (n *snapshot) fixedIn(cycle date.Month) []budget.Fixed {
 }
 
 func (n *snapshot) sum(cycle date.Month) (budget.Totals, []budget.Fixed) {
-	return budget.Sum(n.entries, cycle, n.main, n.fixedIn(cycle))
+	totals, fixed := budget.Sum(n.entries, cycle, n.main, n.fixedIn(cycle))
+	totals.Tabs = n.owed[cycle]
+	return totals, fixed
 }
 
 func calendars(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (n snapshot, err error) {
@@ -203,6 +206,22 @@ func load(ctx context.Context, tx pgx.Tx, userID uuid.UUID, from func(*snapshot)
 		err = row.Scan(&cycle, &e.Date, &e.AmountCents, &e.Kind, &e.AccountID, &e.Description, &e.Installment, &e.Expected, &e.FixedID, &e.FromGoal, &e.SharedCents)
 		e.Cycle = n.cycleOf(cycle, e.AccountID, e.Date)
 		return e, err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	n.owed = map[date.Month]int64{}
+	rows, err = tx.Query(ctx, `
+		SELECT date, amount_cents FROM linked_debts($2)
+		UNION ALL SELECT date, amount_cents FROM kept_debts WHERE user_id = $1 AND date >= $2`, userID, first.First().AddDays(-75))
+	if err != nil {
+		return nil, err
+	}
+	var day date.Date
+	_, err = pgx.ForEachRow(rows, []any{&day, &cents}, func() error {
+		n.owed[n.main.Of(day)] += cents
+		return nil
 	})
 	return &n, err
 }

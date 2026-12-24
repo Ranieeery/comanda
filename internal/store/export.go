@@ -15,7 +15,7 @@ import (
 
 // exported are the tables that go in the file. A test checks that no other table is forgotten.
 var exported = []string{
-	"accounts", "categories", "people", "transactions", "shares", "plans", "closings", "budgets", "fixed_expenses", "fixed_amounts", "goals", "goal_moves", "imports",
+	"accounts", "categories", "people", "transactions", "shares", "plans", "closings", "budgets", "fixed_expenses", "fixed_amounts", "goals", "goal_moves", "imports", "kept_debts",
 }
 
 // Export is a JSON with everything that the user recorded.
