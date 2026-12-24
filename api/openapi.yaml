@@ -786,6 +786,25 @@ paths:
       responses:
         "204": { description: "Ended" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/people/{id}/shown:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: showAmounts
+      summary: Show now the amounts that the person would only see when the invoice closes, and tell them. It does nothing when none is hidden.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [today]
+              additionalProperties: false
+              properties:
+                today: { type: string, format: date }
+      responses:
+        "204": { description: "They show" }
+        default: { $ref: "#/components/responses/Problem" }
   /api/people/{id}/claim:
     parameters:
       - $ref: "#/components/parameters/ID"
@@ -861,6 +880,7 @@ paths:
               properties:
                 code: { type: string, minLength: 1, maxLength: 20, description: "Upper or lower case, with or without the hyphen." }
                 counts: { type: boolean, description: "If the tab counts in what can still be spent." }
+                hides: { type: boolean, description: "If the amounts only show when the invoice closes. Without it, the user is asked later." }
                 today: { type: string, format: date }
       responses:
         "201": { $ref: "#/components/responses/ID" }
@@ -920,6 +940,25 @@ paths:
       summary: Stop seeing the tab. What already counted goes on counting.
       responses:
         "204": { description: "Left" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/owed/{id}/hiding:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      operationId: setHiding
+      summary: Decide if the amounts only show when the invoice closes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hides]
+              additionalProperties: false
+              properties:
+                hides: { type: boolean }
+      responses:
+        "204": { description: "Changed" }
         default: { $ref: "#/components/responses/Problem" }
   /api/owed/{id}/seen:
     parameters:
@@ -1549,13 +1588,15 @@ components:
     Link:
       type: object
       description: Who else sees a tab, or was invited to.
-      required: [name, code, until, claim]
+      required: [name, code, until, claim, hides, shows_on]
       additionalProperties: false
       properties:
         name: { type: [string, "null"], description: "Of the account that accepted. null while it is only an invitation." }
         code: { type: [string, "null"] }
         until: { type: [string, "null"], format: date-time }
         claim: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Claim" }] }
+        hides: { type: boolean, description: "The person chose to see some amount that is here only when the invoice closes." }
+        shows_on: { type: [string, "null"], format: date, description: "When the first of them shows." }
     Claim:
       type: object
       description: A payment that the person says was made. It is not in the tab yet.
@@ -1580,24 +1621,36 @@ components:
     Owed:
       type: object
       description: The tab that someone else has for the user, and all that shows of that person.
-      required: [id, name, color, closed, owed_cents, late_cents, late_since, due, next, counts, news, claim]
+      required: [id, name, color, closed, owed_cents, late_cents, late_since, due, next, counts, news, claim, hides, hidden, shows_on]
       additionalProperties: false
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         color: { type: integer, minimum: 0, maximum: 2 }
         closed: { type: boolean }
-        owed_cents: { type: integer, format: int64, description: "Until this cycle of the owner. Negative when paid in advance." }
+        owed_cents: { type: integer, format: int64, description: "Until this cycle of the owner, without what is hidden. Negative when paid in advance." }
         late_cents: { type: integer, format: int64 }
         late_since: { type: [string, "null"], format: date }
         due: { type: [string, "null"], format: date }
-        next: { $ref: "#/components/schemas/NextDebts" }
+        next:
+          type: array
+          description: What enters the tab in each of the next cycles.
+          items:
+            type: object
+            required: [cycle, amount_cents]
+            additionalProperties: false
+            properties:
+              cycle: { $ref: "#/components/schemas/Month" }
+              amount_cents: { type: [integer, "null"], format: int64, description: "null when hidden." }
         counts: { type: boolean, description: "In what the user can still spend." }
         news: { type: boolean, description: "Something entered since the user last looked." }
         claim:
           oneOf:
             - type: "null"
             - $ref: "#/components/schemas/OwedClaim"
+        hides: { type: [boolean, "null"], description: "If the amounts only show when the invoice closes. null hides them too, until the user is asked." }
+        hidden: { type: boolean, description: "Some amount is hidden now." }
+        shows_on: { type: [string, "null"], format: date, description: "When the first one that is hidden shows." }
     OwedClaim:
       type: object
       required: [id, amount_cents, date, refused]
@@ -1615,7 +1668,7 @@ components:
         tab: { $ref: "#/components/schemas/Owed" }
         items:
           type: array
-          description: Until this cycle, newest first. They add up to what is owed.
+          description: Until this cycle, newest first. The ones with an amount add up to what is owed.
           items:
             type: object
             required: [date, description, installment, amount_cents, payment, new]
@@ -1632,7 +1685,7 @@ components:
                     properties:
                       number: { type: integer }
                       count: { type: integer }
-              amount_cents: { type: integer, format: int64, description: "Negative when it was paid or refunded." }
+              amount_cents: { type: [integer, "null"], format: int64, description: "Negative when it was paid or refunded, null when hidden." }
               payment: { type: boolean }
               new: { type: boolean }
     NextDebts:

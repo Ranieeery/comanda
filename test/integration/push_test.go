@@ -17,6 +17,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/Ranieeery/comanda/internal/push"
 	"github.com/Ranieeery/comanda/internal/server"
@@ -240,5 +241,71 @@ func TestDailyNotifications(t *testing.T) {
 	conn := connect(t, db.app)
 	for _, table := range []string{"push_keys", "push_devices"} {
 		seesOnlyOwnRows(t, conn, bia.user().ID, table, "user_id")
+	}
+}
+
+func TestNoticesBetweenTwoPeople(t *testing.T) {
+	t.Parallel()
+	p := newPhones(t)
+	s := open(t, migratedDatabase(t).app)
+	sender := push.Sender{Contact: "https://app.example", Transport: p}
+	all := signUp(t, s, server.New(s, server.Options{LocalLogin: true, Push: sender}), "ana", "bia")
+	ana, bia := all[0], all[1]
+	card, person, _ := lender(t, ana)
+	id := bia.accept(http.StatusCreated, ana.invite(person), false, now)
+	mine, hers := "/api/owed/"+id.String(), "/api/people/"+person.ID.String()
+	shows := func(name string, want ...string) {
+		t.Helper()
+		if got := p.saw(name); !slices.Equal(got, want) {
+			t.Errorf("%s shows %q, want %q", name, got, want)
+		}
+	}
+	run := func(at string) {
+		t.Helper()
+		now, err := time.Parse(time.RFC3339, at)
+		must(t, err)
+		must(t, server.Notify(t.Context(), s, server.Options{LocalLogin: true, Push: sender}, now))
+	}
+
+	bia.put(noContent, mine+"/hiding", fields{"hides": true}) // nobody has a device yet
+	ana.put(noContent, "/api/push", p.device("ana"))
+	bia.put(noContent, "/api/push", p.device("bia"))
+
+	claim := fields{"id": uuid.New(), "amount_cents": 1000, "date": now}
+	bia.put(noContent, mine+"/claim", claim)
+	bia.put(noContent, mine+"/claim", claim) // the answer was lost
+	shows("ana", "bia avisou que pagou: Confira e confirme.")
+	refuse := fields{"id": claim["id"], "received": false, "account_id": nil, "transaction_id": nil, "description": ""}
+	ana.put(noContent, hers+"/claim", refuse)
+	ana.put(noContent, hers+"/claim", refuse)
+	shows("bia", "ana não encontrou o pagamento: Confira o Pix antes de avisar de novo.")
+	bia.want(noContent, "DELETE", mine+"/claim")
+
+	ana.put(noContent, hers+"/shown", fields{"today": now})
+	ana.put(noContent, hers+"/shown", fields{"today": now}) // there is nothing more to tell
+	shows("bia", "ana avisou o valor: Toque para ver a comanda.")
+
+	// What was told is not news when the invoice closes. What came later is.
+	run("2026-12-24T12:00:00Z")
+	shows("bia")
+	ana.post("/api/transactions", with(purchase(card.ID, "2026-12-22", -500, "Pão"), "shares", []fields{share(person, 500)}))
+	run("2026-12-25T12:00:00Z")
+	shows("bia", "Já dá para ver o valor: A fatura da comanda com ana fechou.")
+	run("2026-12-26T12:00:00Z")
+	shows("bia")
+	run("2027-01-03T12:00:00Z")
+	shows("bia", "Vence amanhã: Comanda com ana")
+	p.saw("ana")
+
+	// A failure of the push service does not lose the claim.
+	p.answer["ana"] = http.StatusInternalServerError
+	bia.put(noContent, mine+"/claim", with(claim, "id", uuid.New()))
+	if ana.tab(person, now).Person.Link.Claim == nil {
+		t.Error("the claim was lost")
+	}
+	p.answer["ana"] = http.StatusGone
+	bia.put(noContent, mine+"/claim", with(claim, "id", uuid.New()))
+	if ana.pushState().Endpoint != nil {
+		t.Error("a device that is gone stayed")
 	}
 }

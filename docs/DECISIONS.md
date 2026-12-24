@@ -169,3 +169,9 @@ já veio no extrato, em vez de duplicar. Em troca, o saldo dos dois lados demora
 **Descartado:** contar sempre, e nunca contar.
 **Por quê:** quem lança o Pix como gasto já tem o valor no ciclo, e contar a compra também o dobraria. Quem prefere ver
 o peso na hora da compra liga a opção, e o Pix passa a ser só movimento de dinheiro.
+
+### D32. Quem deve pode não ver o valor, mas sempre vê a dívida
+**Descartado:** esconder a comanda inteira, perguntar só depois de ela aparecer, e configurar quantos dias antes mostrar.
+**Por quê:** quem esquece a dívida toma um susto no vencimento, e quem já viu o valor não tem mais o que esconder.
+No fechamento o valor praticamente para de mudar, e ainda sobram dias para pagar. O dono sabe da escolha, porque
+senão pensaria que a pessoa já viu quanto deve.

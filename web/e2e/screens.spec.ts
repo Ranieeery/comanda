@@ -223,7 +223,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.route('**/api/people**', async (route) => {
         const response = await route.fetch()
         const got = await response.json()
-        for (const p of Array.isArray(got) ? got : [got.person]) if (p.name === 'Ana') p.link = change && { name: null, code: null, until: null, claim: null, ...change }
+        for (const p of Array.isArray(got) ? got : [got.person]) if (p.name === 'Ana') p.link = change && { name: null, code: null, until: null, claim: null, hides: false, shows_on: null, ...change }
         await route.fulfill({ response, json: got })
       })
       await page.reload()
@@ -249,26 +249,32 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Desligar' }).click()
     await check('unlink')
+    await page.keyboard.press('Escape')
+    await link({ name: 'Ana Prado', hides: true, shows_on: '2026-12-25' })
+    await expect(page.getByRole('button', { name: 'Avisar o valor agora' })).toBeVisible()
+    await check('linked-hiding')
 
     const friend = await friendPage(browser)
     await friend.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
     const see = checker(friend, info)
     const month = { cycle: '2027-02', amount_cents: 1000 }
-    const tab = { id: crypto.randomUUID(), name: 'Carla Nogueira de Nome Bem Comprido', color: 0, closed: false, owed_cents: 123456, late_cents: 0, late_since: null, due: '2027-01-04', next: [month, { ...month, cycle: '2027-03' }], counts: true, news: true, claim: null }
+    const tab = { id: crypto.randomUUID(), name: 'Carla Nogueira de Nome Bem Comprido', color: 0, closed: false, owed_cents: 123456, late_cents: 0, late_since: null, due: '2027-01-04', next: [month, { ...month, cycle: '2027-03' }], counts: true, news: true, claim: null, hides: false as boolean | null, hidden: false, shows_on: null }
     const item = { date: '2026-12-22', description: 'Jantar', installment: null, amount_cents: 60000, payment: false, new: true }
     const items = [item, { ...item, description: 'Uma compra de nome bem comprido na loja', installment: { number: 10, count: 12 }, amount_cents: 88456, new: false }, { ...item, amount_cents: -5000, new: false }, { ...item, payment: true, amount_cents: -20000, new: false }]
-    const owed = async (change: object) => {
+    const owed = async (change: object, shown = items as object[]) => {
       await friend.unroute('**/api/owed**')
       await friend.route('**/api/owed**', (route) => {
         const now = { ...tab, ...change }
         const { pathname } = new URL(route.request().url())
-        return pathname.endsWith('/seen') ? route.fulfill({ status: 204 }) : route.fulfill({ json: pathname.endsWith('/owed') ? [now] : { tab: now, items } })
+        return pathname.endsWith('/seen') ? route.fulfill({ status: 204 }) : route.fulfill({ json: pathname.endsWith('/owed') ? [now] : { tab: now, items: shown } })
       })
       await friend.reload()
     }
     await friend.route('**/api/invitations/preview', (route) => route.fulfill({ json: { name: tab.name } }))
     await friend.goto('/#convite/7K2MQ9XD')
     await expect(friend.getByRole('button', { name: 'Aceitar' })).toBeVisible()
+    await friend.getByRole('button', { name: 'Aceitar' }).click()
+    await expect(friend.getByRole('alert')).toBeVisible()
     await see('invitation')
     await friend.goto('/#convite')
     await expect(friend.getByLabel('Código do convite')).toBeVisible()
@@ -295,6 +301,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await friend.goto('/#inicio')
     await expect(friend.getByRole('heading', { name: 'Para pagar' })).toBeVisible()
     await see('owed-home')
+    // Nothing of the amount shows, then a part of it, and then the choice of who was never asked.
+    const secret = { hides: true, hidden: true, shows_on: '2026-12-25', owed_cents: 0, due: null, next: tab.next.map((n) => ({ ...n, amount_cents: null })) }
+    const covered = items.map((i) => (i.payment ? i : { ...i, amount_cents: null }))
+    await owed(secret, covered)
+    await expect(friend.getByText('Aparece em 25 de dezembro')).toBeVisible()
+    await see('owed-home-hidden')
+    await friend.goto('/#comandas')
+    await expect(friend.getByText('Para pagar até este ciclo')).toBeVisible()
+    await see('owed-list-hidden')
+    await friend.goto(`/#devo/${tab.id}`)
+    await expect(friend.getByText('O valor aparece em 25 de dezembro')).toBeVisible()
+    await see('owed-hidden')
+    await friend.getByRole('button', { name: 'Já paguei' }).click()
+    await see('pay-hidden')
+    await friend.keyboard.press('Escape')
+    await friend.getByRole('button', { name: 'Ocultar o valor até a fatura fechar' }).click()
+    await see('show')
+    await friend.keyboard.press('Escape')
+    await owed({ ...secret, owed_cents: 88456, due: '2027-01-04' }, [covered[0]!, ...items.slice(1)])
+    await expect(friend.getByText('Tem compra nova')).toBeVisible()
+    await see('owed-partly-hidden')
+    await owed({ ...secret, hides: null }, covered)
+    await expect(friend.getByLabel(/^Só quando a fatura fechar/)).toBeVisible()
+    await see('owed-asking')
     await friend.context().close()
   })
 }

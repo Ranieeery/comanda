@@ -2,7 +2,7 @@ import { isHidden } from './hidden'
 
 const decimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const whole = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
-const dots = '••••'
+export const dots = '••••'
 
 /** "1.234,56", without the sign. For what is being typed, which always shows. */
 export const amount = (cents: number) => decimal.format(Math.abs(cents) / 100)
@@ -18,6 +18,9 @@ export const money = (cents: number) => `${sign(cents)}R$\u00a0${shown(cents)}`
 
 /** In a list of transactions, where most go out, only what comes in has a sign: "+R$ 1.234,56". */
 export const listed = (cents: number) => `${cents > 0 && !isHidden() ? '+' : ''}${money(Math.abs(cents))}`
+
+/** For an amount that the service did not tell. */
+export const unknown = `R$\u00a0${dots}`
 
 /** "R$ 1.235", for estimates and differences. */
 export const roughly = (cents: number) => `R$\u00a0${isHidden() ? dots : whole.format(Math.abs(cents) / 100)}`

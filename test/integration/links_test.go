@@ -24,7 +24,7 @@ func (c *client) invite(p store.Person) string {
 
 func (c *client) accept(status int, code string, counts bool, today string) uuid.UUID {
 	c.t.Helper()
-	body := fields{"code": code, "counts": counts, "today": today}
+	body := fields{"code": code, "counts": counts, "hides": false, "today": today}
 	if status != http.StatusCreated {
 		c.want(status, "POST", "/api/invitations/accept", jsonBody(c.t, body))
 		return uuid.UUID{}
@@ -102,7 +102,7 @@ func TestBothSidesSeeTheTab(t *testing.T) {
 	}
 	var sum int64
 	for _, i := range got.Items {
-		sum += i.AmountCents
+		sum += *i.AmountCents
 	}
 	if len(got.Items) != 3 || sum != got.Tab.OwedCents || !got.Items[0].Payment || got.Items[1].Description != "Jantar" || got.Items[2].Installment.Count != 3 {
 		t.Errorf("the items add up to %d: %+v", sum, got.Items)
@@ -298,6 +298,87 @@ func TestPaymentOnlyEntersWhenConfirmed(t *testing.T) {
 	}
 }
 
+func TestAmountsHideUntilTheInvoiceCloses(t *testing.T) {
+	t.Parallel()
+	ana, bia, _ := twoUsers(t)
+	card, person, _ := lender(t, ana) // R$ 30, in the invoice that closes on the 25th
+	bank := ana.account("checking", "Conta")
+	bia.account("checking", "Conta")
+	bia.put(noContent, "/api/cycles/2027-01/plan", fields{"income_cents": 100000, "save_cents": 0})
+	ana.post("/api/transactions", with(purchase(card.ID, "2026-11-10", -4000, "Cinema"), "shares", []fields{share(person, 4000)}))
+	ana.post("/api/transactions", with(with(purchase(bank.ID, "2026-12-04", 4000, "Pix"), "kind", "repayment"), "person_id", person.ID))
+	ana.post("/api/plans", fields{"id": uuid.New(), "account_id": card.ID, "date": "2026-12-11", "total_cents": -2100, "description": "Fone", "count": 3,
+		"shares": []fields{share(person, 2100)}})
+	// Without the choice, as an older version of the app does.
+	id := call[struct{ ID uuid.UUID }](bia, http.StatusCreated, "POST", "/api/invitations/accept", fields{"code": ana.invite(person), "counts": true, "today": now}).ID
+	mine, hers := "/api/owed/"+id.String(), "/api/people/"+person.ID.String()
+
+	see := func(what, day string, owes int64, showsOn string, hidden int) (raw string) {
+		t.Helper()
+		res := bia.do("GET", mine+"?today="+day)
+		body, err := io.ReadAll(res.Body)
+		must(t, err)
+		var got store.OwedTab
+		must(t, json.Unmarshal(body, &got))
+		on, n := "", 0
+		if got.Tab.ShowsOn != nil {
+			on = got.Tab.ShowsOn.String()
+		}
+		for _, i := range got.Items {
+			if i.AmountCents == nil {
+				n++
+			}
+		}
+		if got.Tab.OwedCents != owes || on != showsOn || n != hidden || got.Tab.Hidden != (hidden > 0) {
+			t.Errorf("%s: %d hidden, %s", what, n, body)
+		}
+		return string(body)
+	}
+	told := func(what string, hides bool) {
+		t.Helper()
+		if l := ana.tab(person, now).Person.Link; l.Hides != hides || (l.ShowsOn != nil) != hides {
+			t.Errorf("%s, Ana knows %+v", what, l)
+		}
+	}
+
+	raw := see("never asked", now, 0, "2026-12-25", 2)
+	if !strings.Contains(raw, `"hides":null`) || strings.Contains(raw, "3000") || strings.Contains(raw, "700") {
+		t.Errorf("before the choice: %s", raw)
+	}
+	told("before the choice", false)
+	if got := ana.tab(person, now).Person; got.OwedCents != 3700 {
+		t.Errorf("Ana sees %d", got.OwedCents)
+	}
+	bia.put(http.StatusUnprocessableEntity, mine+"/hiding", fields{})
+	bia.put(noContent, mine+"/hiding", fields{"hides": true})
+	see("chose to hide", now, 0, "2026-12-25", 2)
+	told("chose to hide", true)
+	if got := bia.cycle("today=" + now); got.Totals.Tabs != 3700 {
+		t.Errorf("what is hidden still counts: %+v", got.Totals)
+	}
+
+	// The next day the invoice is closed, and what comes later waits for the next one.
+	if raw = see("closed", "2026-12-25", 3700, "2027-01-25", 1); !strings.Contains(raw, `"due":"2027-01-04"`) {
+		t.Errorf("closed: %s", raw)
+	}
+
+	// Ana tells before that. The instalments of the next cycles are still for later.
+	ana.put(noContent, hers+"/shown", fields{"today": now})
+	see("told", now, 3700, "", 0)
+	told("told", false)
+	ana.post("/api/transactions", with(purchase(card.ID, "2026-12-20", -500, "Pão"), "shares", []fields{share(person, 500)}))
+	see("something new", now, 3700, "2026-12-25", 1)
+	told("something new", true)
+
+	// A payment in advance is not hidden, because it is of who paid.
+	ana.post("/api/transactions", with(with(purchase(bank.ID, "2026-12-22", 1000, "Pix"), "kind", "repayment"), "person_id", person.ID))
+	see("paid a part", now, 2700, "2026-12-25", 1)
+
+	bia.put(noContent, mine+"/hiding", fields{"hides": false})
+	see("chose to see", now, 3200, "", 0)
+	told("chose to see", false)
+}
+
 func TestLinksAreIsolated(t *testing.T) {
 	t.Parallel()
 	for name, onlyTheCode := range map[string]bool{"both barriers": false, "only the filter in the code": true} {
@@ -322,6 +403,7 @@ func TestLinksAreIsolated(t *testing.T) {
 				c.want(http.StatusNotFound, "GET", hers+"?today="+now)
 				c.want(http.StatusNotFound, "POST", hers+"/invitation")
 				c.want(http.StatusNotFound, "DELETE", hers+"/link")
+				c.put(http.StatusNotFound, hers+"/shown", fields{"today": now})
 				c.put(http.StatusNotFound, hers+"/claim", answer)
 			}
 			for _, c := range []*client{ana, caio} {
@@ -329,6 +411,7 @@ func TestLinksAreIsolated(t *testing.T) {
 				c.want(http.StatusNotFound, "DELETE", mine)
 				c.want(http.StatusNotFound, "PUT", mine+"/seen")
 				c.put(http.StatusNotFound, mine, fields{"counts": false, "today": now})
+				c.put(http.StatusNotFound, mine+"/hiding", fields{"hides": true})
 				c.put(http.StatusNotFound, mine+"/claim", fields{"id": uuid.New(), "amount_cents": 1, "date": now})
 				c.want(http.StatusNotFound, "DELETE", mine+"/claim")
 			}

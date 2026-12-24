@@ -33,6 +33,9 @@ type Link struct {
 	Code  *string    `json:"code"` // null after that
 	Until *time.Time `json:"until"`
 	Claim *Claim     `json:"claim"`
+	// The friend chose to see some amount that is in the tab only when the invoice closes.
+	Hides   bool       `json:"hides"`
+	ShowsOn *date.Date `json:"shows_on"` // the first of them
 }
 
 // Claim is a payment that the friend says was made. It only enters the tab when the owner confirms.
@@ -56,17 +59,28 @@ type Match struct {
 }
 
 // Owed is the tab that someone else has for the user. It is all that crosses from one person to
-// the other: no account, category, whole amount, or who else took part.
+// the other: no account, category, whole amount, or who else took part. What the user prefers not
+// to know yet does not leave from here either, so that no screen or device can show it.
 type Owed struct {
-	ID     uuid.UUID `json:"id"`
-	Name   string    `json:"name"` // of the owner
-	Color  int       `json:"color"`
-	Closed bool      `json:"closed"`
-	budget.Balance
-	Counts bool       `json:"counts"` // in what the user can still spend
-	News   bool       `json:"news"`   // something entered since the user last looked
-	Claim  *OwedClaim `json:"claim"`
-	items  []OwedItem
+	ID             uuid.UUID   `json:"id"`
+	Name           string      `json:"name"` // of the owner
+	Color          int         `json:"color"`
+	Closed         bool        `json:"closed"`
+	budget.Balance             // of what shows
+	Next           []OwedNext  `json:"next"`
+	Counts         bool        `json:"counts"` // in what the user can still spend
+	News           bool        `json:"news"`   // something entered since the user last looked
+	Claim          *OwedClaim  `json:"claim"`
+	Hides          *bool       `json:"hides"`    // the amounts until the invoice closes, nil when never asked
+	Hidden         bool        `json:"hidden"`   // some amount, now
+	ShowsOn        *date.Date  `json:"shows_on"` // the first of them
+	Closings       []date.Date `json:"-"`        // that showed some amount
+	items          []OwedItem
+}
+
+type OwedNext struct {
+	Cycle       date.Month `json:"cycle"`
+	AmountCents *int64     `json:"amount_cents"` // nil when hidden
 }
 
 type OwedClaim struct {
@@ -83,7 +97,7 @@ type OwedItem struct {
 	Date        date.Date `json:"date"`
 	Description string    `json:"description"`
 	Installment *OwedPart `json:"installment"`
-	AmountCents int64     `json:"amount_cents"`
+	AmountCents *int64    `json:"amount_cents"` // nil when hidden
 	Payment     bool      `json:"payment"`
 	New         bool      `json:"new"`
 }
@@ -172,8 +186,8 @@ func (s *Store) Invitation(ctx context.Context, userID uuid.UUID, code string) (
 	return name, err
 }
 
-// AcceptInvitation links the tab to the user.
-func (s *Store) AcceptInvitation(ctx context.Context, userID uuid.UUID, code string, counts bool, today date.Date) (id uuid.UUID, err error) {
+// AcceptInvitation links the tab to the user. Without hides, the app asks it later.
+func (s *Store) AcceptInvitation(ctx context.Context, userID uuid.UUID, code string, counts bool, hides *bool, today date.Date) (id uuid.UUID, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
 		var found *uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT accept_invitation($1)`, readCode(code)).Scan(&found); err != nil {
@@ -183,6 +197,9 @@ func (s *Store) AcceptInvitation(ctx context.Context, userID uuid.UUID, code str
 			return ErrNotFound
 		}
 		id = *found
+		if _, err := tx.Exec(ctx, `UPDATE links SET hides = coalesce($3, hides) WHERE friend_id = $1 AND id = $2`, userID, id, hides); err != nil {
+			return err
+		}
 		return setCounting(ctx, tx, userID, id, counts, today)
 	})
 	return id, known(err)
@@ -226,6 +243,7 @@ type friendLink struct {
 	Name                  string
 	SeenAt                time.Time
 	Counts                bool
+	Hides                 *bool
 	ClaimID               *uuid.UUID
 	ClaimCents            *int64
 	ClaimDate             *date.Date
@@ -254,7 +272,7 @@ func (s *Store) owed(ctx context.Context, userID uuid.UUID, id *uuid.UUID, today
 	links, err := list[friendLink](ctx, s, userID, `
 		SELECT l.id, l.user_id, l.person_id, l.owner_name, l.seen_at,
 			coalesce((SELECT c.counts FROM link_counting c WHERE c.user_id = $1 AND c.link_id = l.id ORDER BY c.from_day DESC LIMIT 1), false),
-			l.claim_id, l.claim_cents, l.claim_date, l.claim_refused
+			l.hides, l.claim_id, l.claim_cents, l.claim_date, l.claim_refused
 		FROM links l WHERE l.friend_id = $1 AND ($2::uuid IS NULL OR l.id = $2) ORDER BY l.id`, id)
 	if err != nil {
 		return nil, err
@@ -268,12 +286,23 @@ func (s *Store) owed(ctx context.Context, userID uuid.UUID, id *uuid.UUID, today
 		if err != nil {
 			return nil, err
 		}
-		o := Owed{ID: l.ID, Name: l.Name, Color: tab.Person.Color, Closed: tab.Person.Closed, Balance: tab.Person.Balance, Counts: l.Counts, items: []OwedItem{}}
+		o := Owed{ID: l.ID, Name: l.Name, Color: tab.Person.Color, Closed: tab.Person.Closed, Balance: tab.seen.Balance, Next: []OwedNext{}, Counts: l.Counts,
+			Hides: l.Hides, Hidden: tab.seen.showsOn != nil, ShowsOn: tab.seen.showsOn, Closings: tab.seen.closings, items: []OwedItem{}}
+		for _, next := range tab.Person.Next {
+			cents := &next.AmountCents
+			if hiding(l.Hides) {
+				cents = nil
+			}
+			o.Next = append(o.Next, OwedNext{next.Cycle, cents})
+		}
 		if l.ClaimID != nil {
 			o.Claim = &OwedClaim{ClaimInput{*l.ClaimID, *l.ClaimCents, *l.ClaimDate}, l.Refused}
 		}
 		for _, i := range tab.Items {
-			item := OwedItem{Date: i.Date, Description: i.Description, AmountCents: i.AmountCents, Payment: i.Payment, New: !i.Payment && i.added.After(l.SeenAt)}
+			item := OwedItem{Date: i.Date, Description: i.Description, Payment: i.Payment, New: !i.Payment && i.added.After(l.SeenAt)}
+			if !i.hidden {
+				item.AmountCents = &i.AmountCents
+			}
 			if i.Installment != nil {
 				item.Installment = &OwedPart{i.Installment.Number, i.Installment.Count}
 			}
@@ -285,18 +314,102 @@ func (s *Store) owed(ctx context.Context, userID uuid.UUID, id *uuid.UUID, today
 	return all, nil
 }
 
+// SetHiding decides if the amounts only show when the invoice closes.
+func (s *Store) SetHiding(ctx context.Context, userID, id uuid.UUID, hides bool) error {
+	return s.delete(ctx, userID, `UPDATE links SET hides = $3 WHERE friend_id = $1 AND id = $2`, id, hides)
+}
+
+// hiding is also true for who was not asked yet: an amount that was seen cannot be unseen.
+func hiding(hides *bool) bool { return hides == nil || *hides }
+
+// seenTab is what the friend knows of the amounts.
+type seenTab struct {
+	budget.Balance
+	showsOn  *date.Date  // the first hidden amount
+	closings []date.Date // that showed some amount
+}
+
+// hide takes from the friend the amounts of the invoices that are still open, except the ones that
+// the owner already told. The instalments that were still to come then are not among these.
+func (t *Tab) hide(shownAt *time.Time, shownOn *date.Date, main budget.Calendar, today date.Date) {
+	var seen []budget.Debt
+	for i := range t.Items {
+		item := &t.Items[i]
+		told := shownAt != nil && !item.added.After(*shownAt) && !main.Of(*shownOn).Before(item.debt.Cycle)
+		if item.hidden = !item.Payment && !told && today.Before(item.closes); item.hidden {
+			if t.seen.showsOn == nil || item.closes.Before(*t.seen.showsOn) {
+				t.seen.showsOn = &item.closes
+			}
+			continue
+		}
+		seen = append(seen, item.debt)
+		if !item.Payment && !told {
+			t.seen.closings = append(t.seen.closings, item.closes)
+		}
+	}
+	t.seen.Balance = budget.Owe(seen, main.Of(today), today)
+}
+
+// Notice is who has to know that something happened in a tab, and what to say about it.
+type Notice struct {
+	UserID uuid.UUID
+	ID     uuid.UUID // how that user asks for the tab
+	Name   string    // of the other one
+}
+
+// ShowAmounts is for the owner to tell how much it is before the invoice closes. There is nobody
+// to tell when nothing is hidden.
+func (s *Store) ShowAmounts(ctx context.Context, userID, personID uuid.UUID, today date.Date) (to *Notice, err error) {
+	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		var n Notice
+		err := tx.QueryRow(ctx, `
+			SELECT friend_id, id, owner_name FROM links WHERE user_id = $1 AND person_id = $2 AND friend_id IS NOT NULL FOR UPDATE`, userID, personID).Scan(&n.UserID, &n.ID, &n.Name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		tab, err := oneTab(ctx, tx, userID, personID, today)
+		if err != nil || !tab.Person.Link.Hides {
+			return err
+		}
+		to = &n
+		_, err = tx.Exec(ctx, `UPDATE links SET shown_at = clock_timestamp(), shown_on = $3 WHERE user_id = $1 AND person_id = $2`, userID, personID, today)
+		return err
+	})
+	return to, err
+}
+
 // SeeOwed records that the user looked at the tab.
 func (s *Store) SeeOwed(ctx context.Context, userID, id uuid.UUID) error {
 	return s.delete(ctx, userID, `UPDATE links SET seen_at = now() WHERE friend_id = $1 AND id = $2`, id)
 }
 
 // ClaimPayment tells the owner of the tab about a payment. There is one at a time, and another one
-// takes its place. The one that was already confirmed does not come back.
-func (s *Store) ClaimPayment(ctx context.Context, userID, id uuid.UUID, claim ClaimInput) error {
-	return s.delete(ctx, userID, `
-		UPDATE links SET claim_id = CASE WHEN settled_id = $3 THEN claim_id ELSE $3 END, claim_cents = CASE WHEN settled_id = $3 THEN claim_cents ELSE $4 END,
-			claim_date = CASE WHEN settled_id = $3 THEN claim_date ELSE $5 END, claim_refused = claim_refused AND settled_id IS NOT DISTINCT FROM $3
-		WHERE friend_id = $1 AND id = $2`, id, claim.ID, claim.AmountCents, claim.Date)
+// takes its place. The one that was already confirmed does not come back. The owner hears about
+// each one once, even if it is sent again.
+func (s *Store) ClaimPayment(ctx context.Context, userID, id uuid.UUID, claim ClaimInput) (to *Notice, err error) {
+	err = s.as(ctx, userID, func(tx pgx.Tx) error {
+		var n Notice
+		var before, settled *uuid.UUID
+		err := tx.QueryRow(ctx, `
+			SELECT user_id, person_id, friend_name, claim_id, settled_id FROM links WHERE friend_id = $1 AND id = $2 FOR UPDATE`, userID, id).Scan(&n.UserID, &n.ID, &n.Name, &before, &settled)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil || (settled != nil && *settled == claim.ID) {
+			return err
+		}
+		if before == nil || *before != claim.ID {
+			to = &n
+		}
+		_, err = tx.Exec(ctx, `
+			UPDATE links SET claim_id = $3, claim_cents = $4, claim_date = $5, claim_refused = false WHERE friend_id = $1 AND id = $2`,
+			userID, id, claim.ID, claim.AmountCents, claim.Date)
+		return err
+	})
+	return to, err
 }
 
 const noClaim = `claim_id = NULL, claim_cents = NULL, claim_date = NULL, claim_refused = false`
@@ -316,8 +429,9 @@ type ClaimAnswer struct {
 	Description   string     `json:"description"` // of the new one
 }
 
-func (s *Store) AnswerClaim(ctx context.Context, userID, personID uuid.UUID, answer ClaimAnswer) error {
-	return known(s.as(ctx, userID, func(tx pgx.Tx) error {
+// AnswerClaim gives who has to know that the payment was not found.
+func (s *Store) AnswerClaim(ctx context.Context, userID, personID uuid.UUID, answer ClaimAnswer) (to *Notice, err error) {
+	err = s.as(ctx, userID, func(tx pgx.Tx) error {
 		var claim, settled *uuid.UUID
 		var cents *int64
 		var day *date.Date
@@ -336,7 +450,13 @@ func (s *Store) AnswerClaim(ctx context.Context, userID, personID uuid.UUID, ans
 			return ErrStaleClaim
 		}
 		if !answer.Received {
-			_, err := tx.Exec(ctx, `UPDATE links SET claim_refused = true WHERE user_id = $1 AND person_id = $2`, userID, personID)
+			var n Notice
+			err := tx.QueryRow(ctx, `
+				UPDATE links SET claim_refused = true WHERE user_id = $1 AND person_id = $2 AND NOT claim_refused RETURNING friend_id, id, owner_name`, userID, personID).Scan(&n.UserID, &n.ID, &n.Name)
+			if errors.Is(err, pgx.ErrNoRows) { // already refused
+				return nil
+			}
+			to = &n
 			return err
 		}
 		if answer.TransactionID != nil {
@@ -361,14 +481,15 @@ func (s *Store) AnswerClaim(ctx context.Context, userID, personID uuid.UUID, ans
 		}
 		_, err = tx.Exec(ctx, `UPDATE links SET `+noClaim+`, settled_id = $3, settled_at = now() WHERE user_id = $1 AND person_id = $2`, userID, personID, answer.ID)
 		return err
-	}))
+	})
+	return to, known(err)
 }
 
-// links adds to each tab who else sees it, and what they say that they paid.
-func links(ctx context.Context, tx pgx.Tx, userID uuid.UUID, tabs []Tab) error {
+// links adds to each tab who else sees it, how much of it they know, and what they say that they paid.
+func links(ctx context.Context, tx pgx.Tx, userID uuid.UUID, tabs []Tab, main budget.Calendar, today date.Date) error {
 	rows, err := tx.Query(ctx, `
 		SELECT l.person_id, l.friend_name, CASE WHEN l.friend_id IS NULL THEN l.code END, CASE WHEN l.friend_id IS NULL THEN l.code_until END,
-			l.claim_id, l.claim_cents, l.claim_date, l.claim_refused, m.id, m.date, m.description
+			l.claim_id, l.claim_cents, l.claim_date, l.claim_refused, l.hides, l.shown_at, l.shown_on, m.id, m.date, m.description
 		FROM links l LEFT JOIN LATERAL (
 			-- The payment may already be there, from the statement or written by hand. The bank may take
 			-- some days, and one that settled the claim before this one is not it.
@@ -388,8 +509,15 @@ func links(ctx context.Context, tx pgx.Tx, userID uuid.UUID, tabs []Tab) error {
 	var day, matchDay *date.Date
 	var refused bool
 	var description *string
-	found := map[uuid.UUID]*Link{}
-	if _, err := pgx.ForEachRow(rows, []any{&person, &l.Name, &l.Code, &l.Until, &claim, &cents, &day, &refused, &match, &matchDay, &description}, func() error {
+	type sees struct {
+		Link
+		hides   *bool
+		shownAt *time.Time
+		shownOn *date.Date
+	}
+	var f sees
+	found := map[uuid.UUID]sees{}
+	if _, err := pgx.ForEachRow(rows, []any{&person, &l.Name, &l.Code, &l.Until, &claim, &cents, &day, &refused, &f.hides, &f.shownAt, &f.shownOn, &match, &matchDay, &description}, func() error {
 		l.Claim = nil
 		if claim != nil {
 			l.Claim = &Claim{ClaimInput: ClaimInput{*claim, *cents, *day}, Refused: refused}
@@ -397,13 +525,28 @@ func links(ctx context.Context, tx pgx.Tx, userID uuid.UUID, tabs []Tab) error {
 				l.Claim.Match = &Match{*match, *matchDay, *description}
 			}
 		}
-		found[person] = new(l)
+		f.Link = l
+		found[person] = f
 		return nil
 	}); err != nil {
 		return err
 	}
 	for i := range tabs {
-		tabs[i].Person.Link = found[tabs[i].Person.ID]
+		t := &tabs[i]
+		f, ok := found[t.Person.ID]
+		if !ok {
+			continue
+		}
+		t.Person.Link = &f.Link
+		if t.seen.Balance = t.Person.Balance; f.Name == nil || !hiding(f.hides) {
+			continue
+		}
+		t.hide(f.shownAt, f.shownOn, main, today)
+		if f.hides == nil {
+			t.seen.closings = nil // nobody waits for them
+			continue
+		}
+		f.Link.Hides, f.Link.ShowsOn = t.seen.showsOn != nil, t.seen.showsOn
 	}
 	return nil
 }

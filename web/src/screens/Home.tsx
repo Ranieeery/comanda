@@ -24,6 +24,7 @@ import { dayName } from '../lib/dates'
 import { savedIn } from '../lib/goals'
 import { firstOf, invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
+import { owedMoney } from '../lib/owed'
 import { byCategory, spentIn } from '../lib/summary'
 import { type Pending, usePending } from '../offline/outbox'
 
@@ -44,6 +45,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const goals = useGoals(now).data
   const people = usePeople(now).data ?? []
   const owed = useOwed(now).data ?? []
+  const toPay = owed.filter((t) => t.owed_cents > 0 || t.hidden)
   const [planning, setPlanning] = useState(false)
   const missing = missingIn(usePlans(cycle).data ?? []).length
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
@@ -66,7 +68,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
       {cycle && transactions.data && categories.data && accounts.data && (
         <div className="home">
           <div className="column">
-            <Slip cycle={cycle} now={now} />
+            <Slip cycle={cycle} now={now} hides={owed.some((t) => t.counts && (t.hidden || (cycle.from > now && t.hides !== false)))} />
             {cycle.current && !cycle.plan && accounts.data.length > 0 && (
               <button className="btn" onClick={() => setPlanning(true)}>Calcular quanto posso gastar</button>
             )}
@@ -89,18 +91,18 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             {cards.map((account) => (
               <CardLimit key={account.id} cycle={cycle} account={account} transactions={transactions.data} several={cards.length > 1} now={now} link notify={notify} />
             ))}
-            {cycle.current && owed.some((t) => t.owed_cents > 0) && (
+            {cycle.current && toPay.length > 0 && (
               <section className="card">
                 <div className="head"><h2>Para pagar</h2></div>
                 <ul className="rows">
-                  {owed.filter((t) => t.owed_cents > 0).map((t) => (
+                  {toPay.map((t) => (
                     <li key={t.id}>
                       <a className="row" href={`#devo/${t.id}`}>
                         <span>
                           <b>{t.name}</b>
                           <small className={t.late_cents > 0 ? 'late' : undefined}>{t.claim && !t.claim.refused ? 'Esperando confirmar' : owedNote(t, now)}</small>
                         </span>
-                        <span>{money(t.owed_cents)}</span>
+                        <span>{owedMoney(t)}</span>
                       </a>
                     </li>
                   ))}

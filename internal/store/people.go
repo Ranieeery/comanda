@@ -33,6 +33,7 @@ type Person struct {
 type Tab struct {
 	Person Person    `json:"person"`
 	Items  []TabItem `json:"items"`
+	seen   seenTab   // by the person, when it is linked
 }
 
 type TabItem struct {
@@ -43,6 +44,9 @@ type TabItem struct {
 	AmountCents   int64        `json:"amount_cents"` // negative when it was paid or refunded
 	Payment       bool         `json:"payment"`
 	added         time.Time    // to the tab
+	debt          budget.Debt
+	closes        date.Date // the invoice that has it
+	hidden        bool      // how much it is, from the person
 }
 
 func (s *Store) People(ctx context.Context, userID uuid.UUID, today date.Date) (people []Person, err error) {
@@ -126,6 +130,7 @@ func tabs(ctx context.Context, tx pgx.Tx, userID uuid.UUID, id *uuid.UUID, today
 			return nil
 		}
 		item.AmountCents, item.Payment, item.Installment = d.AmountCents, d.Payment, nil
+		item.debt, item.closes = d, n.calendarOf(account).Closes(d.Cycle)
 		if plan != nil {
 			item.Installment = &Installment{PlanID: *plan, Number: *number, Count: *count}
 		}
@@ -141,7 +146,7 @@ func tabs(ctx context.Context, tx pgx.Tx, userID uuid.UUID, id *uuid.UUID, today
 		p.Closed = p.Closed && !p.Owes() // the payment that settled it may have been deleted
 		all[i].Items = append(all[i].Items, items[id]...)
 	}
-	return all, links(ctx, tx, userID, all)
+	return all, links(ctx, tx, userID, all, n.main, today)
 }
 
 func (s *Store) CreatePerson(ctx context.Context, userID uuid.UUID, name string, today date.Date) (p Person, err error) {

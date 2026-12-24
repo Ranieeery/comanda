@@ -5,6 +5,7 @@ import (
 	"uuid"
 
 	"github.com/Ranieeery/comanda/internal/date"
+	"github.com/Ranieeery/comanda/internal/push"
 	"github.com/Ranieeery/comanda/internal/store"
 )
 
@@ -14,6 +15,7 @@ func (s *server) linkRoutes(mux *http.ServeMux) {
 	// For the owner of the tab.
 	mux.HandleFunc("POST /api/people/{id}/invitation", s.signedIn(s.invite))
 	mux.HandleFunc("DELETE /api/people/{id}/link", s.signedIn(s.remove(s.db.Unlink)))
+	mux.HandleFunc("PUT /api/people/{id}/shown", s.signedIn(s.showAmounts))
 	mux.HandleFunc("PUT /api/people/{id}/claim", s.signedIn(s.answerClaim))
 
 	// For who owes. The code goes in the body, so that it stays out of addresses.
@@ -22,6 +24,7 @@ func (s *server) linkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/owed", s.signedIn(s.listOwed))
 	mux.HandleFunc("GET /api/owed/{id}", s.signedIn(s.owedTab))
 	mux.HandleFunc("PUT /api/owed/{id}", s.signedIn(s.setCounting))
+	mux.HandleFunc("PUT /api/owed/{id}/hiding", s.signedIn(s.setHiding))
 	mux.HandleFunc("DELETE /api/owed/{id}", s.signedIn(s.remove(s.db.LeaveOwed)))
 	mux.HandleFunc("PUT /api/owed/{id}/seen", s.signedIn(s.remove(s.db.SeeOwed)))
 	mux.HandleFunc("PUT /api/owed/{id}/claim", s.signedIn(s.claimPayment))
@@ -35,6 +38,26 @@ func (s *server) invite(w http.ResponseWriter, r *http.Request, session store.Se
 	}
 	link, err := s.db.Invite(r.Context(), session.UserID, id)
 	s.answer(w, r, http.StatusCreated, link, err)
+}
+
+func (s *server) showAmounts(w http.ResponseWriter, r *http.Request, session store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Today date.Date }
+	if !read(w, r, &in) {
+		return
+	}
+	bad := invalid{}
+	if bad.day("today", in.Today); bad.answered(w) {
+		return
+	}
+	to, err := s.db.ShowAmounts(r.Context(), session.UserID, id, in.Today)
+	if to != nil && err == nil {
+		s.tell(r.Context(), to.UserID, push.Message{Title: to.Name + " avisou o valor", Body: "Toque para ver a comanda.", Tag: "tab-" + to.ID.String(), URL: "/#devo/" + to.ID.String()})
+	}
+	s.done(w, r, err)
 }
 
 func (s *server) answerClaim(w http.ResponseWriter, r *http.Request, session store.Session) {
@@ -57,7 +80,11 @@ func (s *server) answerClaim(w http.ResponseWriter, r *http.Request, session sto
 	if bad.answered(w) {
 		return
 	}
-	s.done(w, r, s.db.AnswerClaim(r.Context(), session.UserID, id, in))
+	to, err := s.db.AnswerClaim(r.Context(), session.UserID, id, in)
+	if to != nil && err == nil {
+		s.tell(r.Context(), to.UserID, push.Message{Title: to.Name + " não encontrou o pagamento", Body: "Confira o Pix antes de avisar de novo.", Tag: "claim-" + to.ID.String(), URL: "/#devo/" + to.ID.String()})
+	}
+	s.done(w, r, err)
 }
 
 func (s *server) invitation(w http.ResponseWriter, r *http.Request, session store.Session) {
@@ -77,6 +104,7 @@ func (s *server) acceptInvitation(w http.ResponseWriter, r *http.Request, sessio
 	var in struct {
 		Code   string
 		Counts bool
+		Hides  *bool
 		Today  date.Date
 	}
 	if !read(w, r, &in) {
@@ -87,7 +115,7 @@ func (s *server) acceptInvitation(w http.ResponseWriter, r *http.Request, sessio
 	if bad.day("today", in.Today); bad.answered(w) {
 		return
 	}
-	id, err := s.db.AcceptInvitation(r.Context(), session.UserID, in.Code, in.Counts, in.Today)
+	id, err := s.db.AcceptInvitation(r.Context(), session.UserID, in.Code, in.Counts, in.Hides, in.Today)
 	s.answer(w, r, http.StatusCreated, map[string]uuid.UUID{"id": id}, err)
 }
 
@@ -132,6 +160,25 @@ func (s *server) setCounting(w http.ResponseWriter, r *http.Request, session sto
 	s.done(w, r, s.db.SetCounting(r.Context(), session.UserID, id, in.Counts, in.Today))
 }
 
+func (s *server) setHiding(w http.ResponseWriter, r *http.Request, session store.Session) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Hides *bool }
+	if !read(w, r, &in) {
+		return
+	}
+	bad := invalid{}
+	if in.Hides == nil { // a missing one would show the amounts
+		bad["hides"] = "is required"
+	}
+	if bad.answered(w) {
+		return
+	}
+	s.done(w, r, s.db.SetHiding(r.Context(), session.UserID, id, *in.Hides))
+}
+
 func (s *server) claimPayment(w http.ResponseWriter, r *http.Request, session store.Session) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -150,5 +197,9 @@ func (s *server) claimPayment(w http.ResponseWriter, r *http.Request, session st
 	if bad.answered(w) {
 		return
 	}
-	s.done(w, r, s.db.ClaimPayment(r.Context(), session.UserID, id, in))
+	to, err := s.db.ClaimPayment(r.Context(), session.UserID, id, in)
+	if to != nil && err == nil {
+		s.tell(r.Context(), to.UserID, push.Message{Title: to.Name + " avisou que pagou", Body: "Confira e confirme.", Tag: "claim-" + to.ID.String(), URL: "/#comanda/" + to.ID.String()})
+	}
+	s.done(w, r, err)
 }

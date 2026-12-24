@@ -29,7 +29,7 @@ export function Notices({ notify }: { notify: (message: ToastMessage) => void })
     <section className="card">
       <div className="head"><h2>Avisos</h2></div>
       <p className="soft">
-        Um dia antes de algo vencer e quando uma comanda atrasa, perto das 9h. O aviso não mostra valores, porque aparece na tela bloqueada.
+        Um dia antes de algo vencer, quando uma comanda atrasa e quando um valor oculto aparece, perto das 9h. Na hora, quando a outra pessoa de uma comanda ligada avisa alguma coisa. O aviso não mostra valores, porque aparece na tela bloqueada.
       </p>
       {!canNotify && (
         <p className="soft">{way === 'ios' ? 'No iPhone, instale o app primeiro e ligue os avisos por lá.' : 'Este navegador não recebe avisos.'}</p>

@@ -71,6 +71,8 @@ entender a tela do mesmo jeito.
 - O esperado é uma linha tracejada, com nome e valor. O real é uma linha cheia.
 - Todo gráfico tem o resumo em texto ao lado, para quem não o vê.
 - O olho no topo esconde os valores do app inteiro, inclusive o sinal. O que se está digitando aparece.
+- O olho dentro de uma comanda vale só para ela, até a fatura fechar. Um valor oculto é sempre "••••", nunca zero,
+  e diz quando aparece.
 - Nenhum valor aparece em aviso do sistema, porque a tela bloqueada o mostra.
 
 ## Textos

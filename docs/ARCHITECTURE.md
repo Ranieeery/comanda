@@ -146,6 +146,9 @@ consulta soma os lançamentos de novo, então uma correção vale em todo lugar 
 - **Leitura:** a função `owed`, em `store/links.go`, é o único lugar em que o app lê em nome de outra pessoa. O
   dono e a comanda saem de um vínculo que o banco só entrega a quem o aceitou, e o que sai dela é uma lista
   fechada de campos, sem IDs do dono.
+- **Valor oculto:** o servidor não envia os valores que a pessoa ainda não quer ver, em vez de o app escondê-los.
+  Assim nenhuma tela, nem os dados guardados no aparelho, pode mostrá-los. O que está oculto é calculado a cada
+  consulta, pelo fechamento da fatura e por quando o dono avisou o valor pela última vez.
 - **No ciclo de quem deve,** a função `linked_debts` do banco devolve só dias e valores do que a pessoa conta.
 - `link_counting` guarda desde quando a comanda conta, então mudar de ideia não mexe nos ciclos que fecharam.
 - `kept_debts` guarda o que já contou quando o vínculo acaba. É a única conta que fica gravada: a comanda deixa
@@ -181,6 +184,9 @@ Sem conexão, o app faz só duas coisas: mostra os últimos dados e lança compr
 
 - O comando `comanda notify` roda uma vez por dia e usa as mesmas contas da tela inicial. Rodar de
   novo no mesmo dia só alcança os aparelhos em que falhou.
+- O que uma pessoa faz numa comanda ligada avisa a outra na hora, dentro do próprio pedido, porque o Cloud Run
+  para o processador depois da resposta. Uma falha só vai para o log: o que aconteceu já está gravado e aparece
+  no app. Reenviar o mesmo pedido não repete o aviso.
 - O pacote `push` cifra a mensagem para o aparelho (RFC 8291) e a assina (RFC 8292) só com a
   biblioteca padrão do Go. O serviço do navegador, do Google, da Apple ou da Mozilla, sabe que houve
   um aviso, mas não lê o conteúdo.

@@ -21,7 +21,8 @@ celular sem conexão, e os dados podem ser exportados ou excluídos. Veja o [roa
   deve, parcela por parcela. Com um convite, ela vê a mesma comanda no próprio app.
 - **Metas:** decida, quando o ciclo fecha, para que serve o que você guardou.
 - **Importação:** arquivos OFX do Nubank, do cartão e da conta, com revisão antes de gravar.
-- **Avisos no aparelho:** na véspera de um vencimento e quando uma comanda atrasa.
+- **Avisos no aparelho:** na véspera de um vencimento, quando uma comanda atrasa e quando a outra
+  pessoa de uma comanda avisa alguma coisa.
 - **Lançamento offline:** registre uma compra sem conexão e envie depois.
 
 ## Tecnologias planejadas

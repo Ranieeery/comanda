@@ -231,6 +231,9 @@ export const useUnlink = () => useChange((id: string) => send(api.DELETE('/api/p
 export const useAnswerClaim = () =>
   useChange(({ person, ...body }: ClaimAnswer & { person: string }) => send(api.PUT('/api/people/{id}/claim', { params: { path: { id: person } }, body })))
 
+export const useShowAmounts = () =>
+  useChange(({ person, today }: { person: string; today: string }) => send(api.PUT('/api/people/{id}/shown', { params: { path: { id: person } }, body: { today } })))
+
 /** The tabs that others have for the user. */
 export const useOwed = (today: string) =>
   useQuery({ queryKey: ['owed'], queryFn: () => send(api.GET('/api/owed', { params: { query: { today } } })) })
@@ -240,9 +243,11 @@ export const useOwedTab = (id: string, today: string) =>
 export const useInvitation = (code: string) =>
   useQuery({ queryKey: ['invitation', code], enabled: !!code, gcTime: 0, queryFn: () => send(api.POST('/api/invitations/preview', { body: { code } })) })
 export const useAcceptInvitation = () =>
-  useChange((body: { code: string; counts: boolean; today: string }) => send(api.POST('/api/invitations/accept', { body })))
+  useChange((body: { code: string; counts: boolean; hides: boolean; today: string }) => send(api.POST('/api/invitations/accept', { body })))
 export const useSetCounting = () =>
   useChange(({ id, ...body }: { id: string; counts: boolean; today: string }) => send(api.PUT('/api/owed/{id}', { params: { path: { id } }, body })))
+export const useSetHiding = () =>
+  useChange(({ id, hides }: { id: string; hides: boolean }) => send(api.PUT('/api/owed/{id}/hiding', { params: { path: { id } }, body: { hides } })))
 export const useLeaveOwed = () => useChange((id: string) => send(api.DELETE('/api/owed/{id}', { params: { path: { id } } })))
 /** Only the list is read again, so that the marks stay while the person looks at them. */
 export function useSeeOwed() {

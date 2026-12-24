@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { Owed } from '../api/client'
 import { useAccounts, useClaim } from '../api/queries'
 import { explain } from '../lib/errors'
+import { onlyHidden } from '../lib/owed'
 import { Dialog, Problem } from './Dialog'
 import { MoneyField } from './MoneyField'
 import type { ToastMessage } from './Toast'
@@ -44,6 +45,7 @@ export function ClaimDialog({ tab, now, close, notify }: Props) {
     <Dialog title="Já paguei" busy={claim.isPending} close={close} submit={() => void submit()}>
       <p>{tab.name} recebe o aviso e confirma. A comanda só muda depois disso.</p>
       <MoneyField label="Quanto" cents={cents} change={setCents} focus />
+      {onlyHidden(tab) && !tab.claim && <p className="soft">O valor da comanda está oculto. Digite quanto você pagou.</p>}
       {accounts.length > 0 && (
         <label className="pick">
           <input type="checkbox" checked={recording} onChange={(e) => setRecording(e.target.checked)} />

@@ -22,7 +22,8 @@ the phone without a connection, and the data can be exported or deleted. See the
   owe you, installment by installment. Invite them, and they see the same tab in their own app.
 - **Goals:** decide, when a cycle ends, what the money you saved is for.
 - **Bank import:** Nubank OFX files, card and account, reviewed before anything is saved.
-- **Notifications:** the day before something falls due, and when someone is late.
+- **Notifications:** the day before something falls due, when someone is late, and when the other
+  person of a tab has something to tell.
 - **Offline entry:** record a purchase without a connection and sync it later.
 
 ## Planned stack

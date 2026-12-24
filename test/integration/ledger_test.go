@@ -63,13 +63,17 @@ func users(t *testing.T, names ...string) (all []*client, db database) {
 	t.Helper()
 	db = migratedDatabase(t)
 	s := open(t, db.app)
-	h := server.New(s, server.Options{})
+	return signUp(t, s, server.New(s, server.Options{}), names...), db
+}
+
+func signUp(t *testing.T, s *store.Store, h http.Handler, names ...string) (all []*client) {
+	t.Helper()
 	for _, name := range names {
 		token, err := s.SignIn(t.Context(), "test", name, name, store.Login{})
 		must(t, err)
 		all = append(all, &client{t: t, h: h, cookie: &http.Cookie{Name: "session", Value: token}})
 	}
-	return all, db
+	return all
 }
 
 func (c *client) account(kind, name string) store.Account {

@@ -82,6 +82,9 @@ main { max-width: 560px; margin: 0 auto; padding: calc(10px + env(safe-area-inse
   mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
 }
 .slip h2 { font-size: 17px; font-weight: 600; }
+.slip .head { margin: -10px -10px 0 0; }
+.slip .head h2 { color: inherit; font-size: 17px; font-weight: 600; }
+.slip .icon:hover { background: rgb(128 128 128 / .2); }
 .big { font-size: clamp(38px, 14.6vw, 64px); font-weight: 600; line-height: 1.05; letter-spacing: -.03em; color: var(--on-paper); margin: 4px 0 6px; white-space: nowrap; }
 .big small { font-size: .44em; font-weight: 500; letter-spacing: -.01em; margin-right: .22em; }
 .big.over { color: var(--bad); }

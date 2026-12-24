@@ -9,6 +9,7 @@ import { PersonDialog } from '../components/PersonDialog'
 import { RefusedClaim } from '../components/RefusedClaim'
 import type { ToastMessage } from '../components/Toast'
 import { money } from '../lib/money'
+import { owedTotal } from '../lib/owed'
 
 export function People({ now, notify }: { now: string; notify: (message: ToastMessage) => void }) {
   const people = usePeople(now)
@@ -33,7 +34,8 @@ export function People({ now, notify }: { now: string; notify: (message: ToastMe
             {owed.length > 0 && (
               <section className="card">
                 <p className="soft">Para pagar até este ciclo</p>
-                <p className="num">{money(owed.reduce((sum, t) => sum + Math.max(t.owed_cents, 0), 0))}</p>
+                <p className="num">{owedTotal(owed)}</p>
+                {owed.some((t) => t.hidden) && owed.some((t) => t.owed_cents > 0) && <p className="caption">Sem o que ainda está oculto</p>}
                 <OwedTiles tabs={owed} now={now} />
               </section>
             )}

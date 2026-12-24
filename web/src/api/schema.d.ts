@@ -636,6 +636,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/people/{id}/shown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Show now the amounts that the person would only see when the invoice closes, and tell them. It does nothing when none is hidden. */
+        put: operations["showAmounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/people/{id}/claim": {
         parameters: {
             query?: never;
@@ -720,6 +739,25 @@ export interface paths {
         post?: never;
         /** Stop seeing the tab. What already counted goes on counting. */
         delete: operations["leaveOwed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owed/{id}/hiding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Decide if the amounts only show when the invoice closes. */
+        put: operations["setHiding"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1341,6 +1379,13 @@ export interface components {
             /** Format: date-time */
             until: string | null;
             claim: null | components["schemas"]["Claim"];
+            /** @description The person chose to see some amount that is here only when the invoice closes. */
+            hides: boolean;
+            /**
+             * Format: date
+             * @description When the first of them shows.
+             */
+            shows_on: string | null;
         };
         /** @description A payment that the person says was made. It is not in the tab yet. */
         Claim: {
@@ -1369,7 +1414,7 @@ export interface components {
             closed: boolean;
             /**
              * Format: int64
-             * @description Until this cycle of the owner. Negative when paid in advance.
+             * @description Until this cycle of the owner, without what is hidden. Negative when paid in advance.
              */
             owed_cents: number;
             /** Format: int64 */
@@ -1378,12 +1423,29 @@ export interface components {
             late_since: string | null;
             /** Format: date */
             due: string | null;
-            next: components["schemas"]["NextDebts"];
+            /** @description What enters the tab in each of the next cycles. */
+            next: {
+                cycle: components["schemas"]["Month"];
+                /**
+                 * Format: int64
+                 * @description null when hidden.
+                 */
+                amount_cents: number | null;
+            }[];
             /** @description In what the user can still spend. */
             counts: boolean;
             /** @description Something entered since the user last looked. */
             news: boolean;
             claim: null | components["schemas"]["OwedClaim"];
+            /** @description If the amounts only show when the invoice closes. null hides them too, until the user is asked. */
+            hides: boolean | null;
+            /** @description Some amount is hidden now. */
+            hidden: boolean;
+            /**
+             * Format: date
+             * @description When the first one that is hidden shows.
+             */
+            shows_on: string | null;
         };
         OwedClaim: {
             /** Format: uuid */
@@ -1397,7 +1459,7 @@ export interface components {
         };
         OwedTab: {
             tab: components["schemas"]["Owed"];
-            /** @description Until this cycle, newest first. They add up to what is owed. */
+            /** @description Until this cycle, newest first. The ones with an amount add up to what is owed. */
             items: {
                 /** Format: date */
                 date: string;
@@ -1408,9 +1470,9 @@ export interface components {
                 };
                 /**
                  * Format: int64
-                 * @description Negative when it was paid or refunded.
+                 * @description Negative when it was paid or refunded, null when hidden.
                  */
-                amount_cents: number;
+                amount_cents: number | null;
                 payment: boolean;
                 new: boolean;
             }[];
@@ -3135,6 +3197,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    showAmounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    today: string;
+                };
+            };
+        };
+        responses: {
+            /** @description They show */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     answerClaim: {
         parameters: {
             query?: never;
@@ -3238,6 +3328,8 @@ export interface operations {
                     code: string;
                     /** @description If the tab counts in what can still be spent. */
                     counts: boolean;
+                    /** @description If the amounts only show when the invoice closes. Without it, the user is asked later. */
+                    hides?: boolean;
                     /** Format: date */
                     today: string;
                 };
@@ -3346,6 +3438,33 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Left */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setHiding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hides: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
             204: {
                 headers: {
                     [name: string]: unknown;

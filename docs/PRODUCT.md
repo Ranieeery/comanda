@@ -194,6 +194,14 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - **Contar no "posso gastar" é escolha de quem deve**, e começa desligado. Ligado, cada compra pesa no dia dela, a
   partir do ciclo atual, e o Pix para o dono vira movimento entre contas, para não contar duas vezes. Desligado,
   o que pesa é o Pix.
+- **Quem deve escolhe quando ver o valor:** sempre, ou só quando a fatura fechar. A pergunta vem antes do primeiro
+  valor aparecer, e quem ligou a comanda antes de ela existir responde ao abrir.
+    - Oculta, a comanda continua em todas as telas, com os nomes e as datas. Somem os valores das faturas ainda
+      abertas e dos próximos ciclos. Os pagamentos aparecem, porque são de quem os fez.
+    - O valor aparece no fechamento da fatura do dono, ou antes, se ele tocar em "Avisar o valor agora". O que
+      entrar depois disso volta a esperar. O dono só vê esse botão, e a data, enquanto houver algo oculto.
+    - Quem deve abre o olho quando quiser, com uma confirmação, porque não dá para desver.
+    - O "posso gastar" continua certo e diz que conta uma comanda oculta. Dá para deduzir o valor pela diferença.
 - Qualquer um dos dois desliga quando quiser. A comanda continua com o dono. O que já contou no "posso gastar"
   de quem devia continua contando, também se o dono limpar os lançamentos ou excluir a conta.
 - Cada pessoa liga uma só comanda de cada dono.
@@ -223,6 +231,9 @@ Na interface, o verbo é literal: "Abrir uma comanda com a Ana", "Pôr na comand
 - Um dia antes de algo sair da conta: faturas, gastos fixos e parcelas. Se o aviso da véspera
   falhar, ele chega no dia.
 - No dia seguinte ao vencimento de uma dívida de comanda, e de novo a cada mês sem pagamento.
+- Comandas ligadas: na véspera do vencimento, para quem deve e ainda não avisou que pagou, e quando a fatura fecha
+  e mostra um valor oculto. Na hora, quando alguém avisa que pagou, quando o pagamento não foi encontrado e quando
+  o dono avisa o valor.
 - O aviso diz o que é e de quem, mas não quanto, porque aparece na tela bloqueada.
 - Encerrar a sessão de um aparelho encerra também os avisos dele.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Cycle, Fixed, Goal, Goals, Plan, Transaction } from '../api/client'
+import type { Cycle, Fixed, Goal, Goals, Owed, Plan, Transaction } from '../api/client'
 import { explainGap } from './check'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
@@ -8,7 +8,7 @@ import { asks, cyclesUntil, lacking, percent, perCycle, planOf, room, savedIn } 
 import { setHidden } from './hidden'
 import { firstOf, invoicesOf } from './invoices'
 import { amount, money, roughly, typedCents } from './money'
-import { check } from './owed'
+import { check, onlyHidden, owedMoney, owedTotal } from './owed'
 import { paceOf } from './pace'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
 import { byCategory, categoriesBefore, changeOf, matching, noCategory, spentIn } from './summary'
@@ -300,8 +300,20 @@ describe('shares', () => {
 
 describe('checking a tab of someone else', () => {
   it('adds up what was bought, given back and paid', () => {
-    const item = (amount_cents: number, payment = false) => ({ date: '2026-12-22', description: 'x', installment: null, amount_cents, payment, new: false })
+    const item = (amount_cents: number | null, payment = false) => ({ date: '2026-12-22', description: 'x', installment: null, amount_cents, payment, new: false })
     expect(check([item(6000), item(1500), item(-500), item(-2500, true)])).toEqual({ bought: 7500, refunded: 500, paid: 2500 })
     expect(check([])).toEqual({ bought: 0, refunded: 0, paid: 0 })
+    expect(check([item(null), item(6000), item(-2500, true)])).toEqual({ bought: 6000, refunded: 0, paid: 2500 })
+  })
+  it('never says zero for what is hidden', () => {
+    const tab = (owed_cents: number, hidden: boolean) => ({ owed_cents, hidden }) as Owed
+    expect(owedMoney(tab(0, true))).toBe('R$\u00a0••••')
+    expect(owedMoney(tab(-1000, true))).toBe('R$\u00a0••••') // paid a part, without knowing of how much
+    expect(owedMoney(tab(3000, true))).toBe('R$\u00a030,00') // of the invoice that closed
+    expect(owedMoney(tab(-1000, false))).toBe('−R$\u00a010,00')
+    expect([tab(0, true), tab(3000, true)].map(onlyHidden)).toEqual([true, false])
+    expect(owedTotal([tab(0, true), tab(-500, false)])).toBe('R$\u00a0••••')
+    expect(owedTotal([tab(0, true), tab(3000, false)])).toBe('R$\u00a030,00')
+    expect(owedTotal([tab(-500, false)])).toBe('R$\u00a00,00')
   })
 })

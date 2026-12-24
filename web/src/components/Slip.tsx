@@ -2,11 +2,14 @@ import { useState } from 'react'
 
 import type { Cycle } from '../api/client'
 import { dayName } from '../lib/dates'
-import { money, shown, sign } from '../lib/money'
+import { money, shown, sign, unknown } from '../lib/money'
 import { Icon } from './icons'
 
-/** The answer to "how much can I still spend", and what explains it. */
-export function Slip({ cycle, now }: { cycle: Cycle; now: string }) {
+type Props = { cycle: Cycle; now: string; hides: boolean }
+
+/** The answer to "how much can I still spend", and what explains it. It is always right, also when
+ * it counts a tab whose amounts the person chose not to see yet: then it says so. */
+export function Slip({ cycle, now, hides }: Props) {
   const { plan, totals, left_cents: left } = cycle
   const [open, setOpen] = useState(false)
   const spent = totals.fixed_cents + totals.installments_cents + totals.occasional_cents + totals.tabs_cents
@@ -15,7 +18,8 @@ export function Slip({ cycle, now }: { cycle: Cycle; now: string }) {
     ['Parcelas', totals.installments_cents],
     ['Ocasionais', totals.occasional_cents],
   ]
-  if (totals.tabs_cents) items.push(['Comandas a pagar', totals.tabs_cents])
+  const hidden = hides && totals.tabs_cents !== 0
+  if (totals.tabs_cents && !hidden) items.push(['Comandas a pagar', totals.tabs_cents])
   if (plan) items.unshift(['Guardar', plan.save_cents])
   const [title, note] = explained(cycle, now)
   return (
@@ -26,6 +30,7 @@ export function Slip({ cycle, now }: { cycle: Cycle; now: string }) {
         {shown(plan ? left : spent)}
       </p>
       <p>{note}</p>
+      {hidden && <p>Já conta uma comanda com valor oculto</p>}
       <button className="toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Fechar a conta' : 'Ver a conta'}
         <Icon name={open ? 'up' : 'down'} size={18} />
@@ -36,6 +41,7 @@ export function Slip({ cycle, now }: { cycle: Cycle; now: string }) {
           {items.map(([name, cents]) => (
             <li key={name}><span>{name}</span><b>{money(plan ? -cents : cents)}</b></li>
           ))}
+          {hidden && <li><span>Comandas a pagar</span><b>{unknown}</b></li>}
         </ul>
       )}
     </section>
