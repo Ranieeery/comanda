@@ -145,9 +145,15 @@ test('notifications', async ({ page, context }) => {
     cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations[0] && found(registrations[0].registrationId)))
   await cdp.send('ServiceWorker.enable')
   const message = { title: 'Vence amanhã', body: 'Aluguel', tag: 'due', url: '/#saidas' }
-  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(page.url()).origin, registrationId: await registered, data: JSON.stringify(message) })
+  const deliver = async () =>
+    cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(page.url()).origin, registrationId: await registered, data: JSON.stringify(message) })
   const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}: ${n.body} ${n.data}`))
-  await expect.poll(shown).toEqual(['Vence amanhã: Aluguel /#saidas'])
+  // Once, the browser took this stand-in for a delivery and nothing came of it. Another try tells
+  // that from a worker that does not show it. The tag makes the repeated ones a single notification.
+  await expect(async () => {
+    await deliver()
+    await expect.poll(shown, { timeout: 1_000 }).toEqual(['Vence amanhã: Aluguel /#saidas'])
+  }).toPass({ timeout: 10_000 })
 
   // The screen reads it again as soon as the service forgot the device, which must not bring it back.
   await page.route('**/api/push', async (route) => {
