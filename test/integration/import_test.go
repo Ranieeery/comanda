@@ -266,6 +266,10 @@ func TestNextStatementConfirmsTheExpectedInstalment(t *testing.T) {
 		if len(p.Installments) != 3 || p.Installments[1].Expected || p.Installments[1].Date.String() != "2026-12-26" || !p.Installments[2].Expected {
 			t.Errorf("%+v", p)
 		}
+		// The first one had a cent more, which the ones to come also lose.
+		if p.Installments[2].AmountCents != p.Installments[1].AmountCents || (p.Count == 3 && p.Installments[2].AmountCents != -9998) {
+			t.Errorf("the last one did not follow the bank: %+v", p)
+		}
 	}
 
 	c.want(http.StatusConflict, "DELETE", "/api/imports/"+first) // not before the later one

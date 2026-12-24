@@ -1,7 +1,7 @@
 import type { Cycle } from '../api/client'
 import { cycleMonth } from '../lib/cycle'
 import { monthName, shortMonth } from '../lib/dates'
-import type { Invoice } from '../lib/invoices'
+import { type Invoice, isOpen } from '../lib/invoices'
 import { money, shown, sign } from '../lib/money'
 
 type Props = { invoices: Invoice[]; chosen: Invoice; choose: (id: string) => void; cycle: Cycle; now: string }
@@ -9,7 +9,8 @@ type Props = { invoices: Invoice[]; chosen: Invoice; choose: (id: string) => voi
 /** The instalments of each invoice. Choosing a month changes the total and what comes below it. */
 export function InvoiceMonths({ invoices, chosen, choose, cycle, now }: Props) {
   const top = Math.max(...invoices.map((i) => i.total), 1)
-  const name = ({ id }: Invoice) => `${cycle.by_card ? 'Fatura de ' : 'Parcelas de '}${monthName(cycleMonth(id, cycle.by_card), now)}`
+  const name = (invoice: Invoice) => (isOpen(invoice, cycle) ? 'Parcelas da fatura atual' : nameOf(invoice))
+  const nameOf = ({ id }: Invoice) => `${cycle.by_card ? 'Fatura de ' : 'Parcelas de '}${monthName(cycleMonth(id, cycle.by_card), now)}`
   const before = invoices[invoices.indexOf(chosen) - 1]
   const change = before ? chosen.total - before.total : 0
   return (
@@ -20,11 +21,13 @@ export function InvoiceMonths({ invoices, chosen, choose, cycle, now }: Props) {
           <small>{sign(chosen.total)}R$</small> {shown(chosen.total)}
         </p>
         <p className="soft">
-          {!before
-            ? 'em parcelas, só a sua parte'
-            : change === 0
-              ? 'igual ao mês anterior'
-              : `${money(Math.abs(change))} a ${change < 0 ? 'menos' : 'mais'} que no mês anterior`}
+          {isOpen(chosen, cycle)
+            ? 'só a sua parte, e já no total do cartão'
+            : !before
+              ? 'em parcelas, só a sua parte'
+              : change === 0
+                ? 'em parcelas, igual ao mês anterior'
+                : `em parcelas, ${money(Math.abs(change))} a ${change < 0 ? 'menos' : 'mais'} que no mês anterior`}
         </p>
       </div>
       <ul className="cols">

@@ -16,3 +16,10 @@ export function invoicesOf(plans: Plan[], cycle: Cycle, least = 6): Invoice[] {
   }
   return all
 }
+
+/** The open invoice, whose total is in the card and has more than instalments. */
+export const isOpen = (invoice: Invoice, cycle: Cycle) => cycle.current && cycle.by_card && invoice.id === cycle.id
+
+/** Which one to show first: the next one, as the bank does, if there is something in it. */
+export const firstOf = (invoices: Invoice[], cycle: Cycle) =>
+  invoices.find((i) => !isOpen(i, cycle) && (i.items.length > 0 || !cycle.current)) ?? invoices[0]

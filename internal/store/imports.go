@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -330,12 +331,22 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 		userID, item.TransactionID, item.Date, item.AmountCents, statement.Store(item.Description), item.CategoryID, item.Kind, cycle, fixed, payer(item.Kind, item.PersonID)); err != nil {
 		return nil, err
 	}
-	if plan != nil && !budget.SameShares(item.Shares, budget.Split(shares, cents, item.AmountCents)) {
-		// It changed hands in the review, and the instalments to come go along.
+	var rest *int64
+	if plan != nil && item.Installment != nil && item.Installment.Number > 1 {
+		if rest, err = followAmount(ctx, tx, userID, *plan, *item.Installment, item.AmountCents); err != nil {
+			return nil, err
+		}
+	}
+	if plan != nil && (rest != nil || !budget.SameShares(item.Shares, budget.Split(shares, cents, item.AmountCents))) {
+		// It changed hands in the review, or a few cents, and the instalments to come go along.
 		if err := followShares(ctx, tx, userID, *plan, item.Shares, item.AmountCents); err != nil {
 			return nil, err
 		}
-		return append(before[:len(before)-1], `, "followed": true}`...), nil
+		before = append(before[:len(before)-1], `, "followed": true}`...)
+		if rest != nil {
+			before = append(before[:len(before)-1], fmt.Sprintf(`, "rest_cents": %d}`, *rest)...)
+		}
+		return before, nil
 	}
 	if item.Installment == nil || plan != nil {
 		return before, nil
@@ -348,6 +359,21 @@ func linkItem(ctx context.Context, tx pgx.Tx, userID uuid.UUID, in ImportInput, 
 	_, err = tx.Exec(ctx, `UPDATE transactions SET plan_id = $3, installment = $4 WHERE user_id = $1 AND id = $2`,
 		userID, item.TransactionID, started, item.Installment.Number)
 	return before, err
+}
+
+// followAmount gives the amount of a confirmed instalment to the ones still expected, and returns
+// the one that they had. They were expected to be like the first, which has the cents left over
+// from the division. It returns nil when there is nothing to change.
+func followAmount(ctx context.Context, tx pgx.Tx, userID, plan uuid.UUID, confirmed statement.Installment, cents int64) (was *int64, err error) {
+	err = tx.QueryRow(ctx, `
+		WITH rest AS (
+			SELECT id, amount_cents FROM transactions
+			WHERE user_id = $1 AND plan_id = $2 AND expected AND installment > $3 AND amount_cents <> $4 AND abs(amount_cents - $4) <= $5
+		), changed AS (
+			UPDATE transactions t SET amount_cents = $4, updated_at = now() FROM rest WHERE t.user_id = $1 AND t.id = rest.id
+		)
+		SELECT min(amount_cents) FROM rest`, userID, plan, confirmed.Number, cents, confirmed.Count).Scan(&was)
+	return was, err
 }
 
 func (s *Store) Imports(ctx context.Context, userID uuid.UUID) ([]Import, error) {
@@ -395,6 +421,10 @@ func (s *Store) UndoImport(ctx context.Context, userID, id uuid.UUID) error {
 			return ErrNotLatest
 		}
 		for _, sql := range []string{`
+			UPDATE transactions t SET amount_cents = (e.before->>'rest_cents')::bigint, updated_at = now()
+			FROM import_entries e JOIN transactions l ON l.user_id = $1 AND l.id = e.transaction_id
+			WHERE t.user_id = $1 AND e.user_id = $1 AND e.import_id = $2 AND e.before->'rest_cents' IS NOT NULL
+				AND t.plan_id = l.plan_id AND t.expected AND t.installment > l.installment`, `
 			UPDATE transactions t SET
 				date = (e.before->>'date')::date, amount_cents = (e.before->>'amount_cents')::bigint, store = e.before->>'store',
 				kind = CASE WHEN e.before->>'kind' = 'repayment' AND w.id IS NULL THEN 'income' ELSE e.before->>'kind' END, person_id = w.id,

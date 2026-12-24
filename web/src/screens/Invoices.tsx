@@ -10,7 +10,7 @@ import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
 import type { ToastMessage } from '../components/Toast'
 import { cycleMonth } from '../lib/cycle'
 import { monthName } from '../lib/dates'
-import { invoicesOf } from '../lib/invoices'
+import { firstOf, invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
 
 type Notify = (message: ToastMessage) => void
@@ -28,7 +28,7 @@ export function Invoices({ now, month, go, notify }: Props) {
   const [chosen, setChosen] = useState(month)
   const [editing, setEditing] = useState<Plan | null>(null)
   const invoices = cycle && plans.data?.length ? invoicesOf(plans.data, cycle) : []
-  const invoice = invoices.find((i) => i.id === chosen) ?? invoices[0]
+  const invoice = invoices.find((i) => i.id === chosen) ?? (cycle && firstOf(invoices, cycle))
   return (
     <>
       <header className="top">

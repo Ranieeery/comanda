@@ -5,7 +5,7 @@ import { explainGap } from './check'
 import { inCycle, leftAfter } from './cycle'
 import { dayName, dayTitle, monthName, periodName, shiftDay, shiftMonth, shortMonth, today } from './dates'
 import { setHidden } from './hidden'
-import { invoicesOf } from './invoices'
+import { firstOf, invoicesOf } from './invoices'
 import { amount, money, roughly, typedCents } from './money'
 import { paceOf } from './pace'
 import { mine, ownCents, sharesOf, type Split, splitOf, splitProblem } from './shares'
@@ -189,6 +189,14 @@ describe('instalments by invoice', () => {
     expect(got.map((i) => i.total)).toEqual([1500, 600, 0, 0, 0, 0, 0, 900])
     expect(got[0]!.items.map((i) => i.own)).toEqual([900, 600])
     expect(invoicesOf([], cycle)).toHaveLength(6)
+  })
+  it('starts at the next one, because the card already shows the open one', () => {
+    const now = { ...cycle, current: true, by_card: true }
+    const first = (plans: Plan[], seen: Cycle) => firstOf(invoicesOf(plans, seen), seen)!.id
+    expect(first([plan(['2027-01', '2027-02'], -900)], now)).toBe('2027-02')
+    expect(first([plan(['2027-01'], -900)], now)).toBe('2027-01') // nothing else to see
+    expect(first([plan(['2027-01', '2027-02'], -900)], { ...now, by_card: false })).toBe('2027-01') // only months
+    expect(first([plan(['2027-01', '2027-02'], -900)], { ...now, current: false })).toBe('2027-01') // chosen in the picker
   })
 })
 

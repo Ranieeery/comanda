@@ -282,11 +282,14 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   await expect(page.getByRole('button', { name: /Eletro Exemplo .*parcela 11 de 12.*Prevista/ })).toBeVisible()
 
   await open(page, 'Faturas')
-  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, até março de 2027/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 11 de 12, até março de 2027/ })).toBeVisible()
 
   // Choosing another invoice only changes the total and the list.
   const invoice = page.locator('.months')
-  await expect(invoice).toContainText('Fatura de janeiro de 2027')
+  await expect(invoice).toContainText('Fatura de fevereiro de 2027') // the one of January is open, and in the card
+  await page.getByRole('button', { name: /^Parcelas da fatura atual/ }).click()
+  await expect(invoice).toContainText('já no total do cartão')
+  await expect(page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12/ })).toBeVisible()
   await page.getByRole('button', { name: /^Fatura de março de 2027/ }).click()
   await expect(invoice).toContainText('Fatura de março de 2027')
   await expect(page.getByRole('button', { name: /Eletro Exemplo Última parcela, 12 de 12/ })).toBeVisible()

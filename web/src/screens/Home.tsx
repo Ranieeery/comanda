@@ -16,7 +16,7 @@ import { Slip } from '../components/Slip'
 import type { ToastMessage } from '../components/Toast'
 import { TransactionList } from '../components/TransactionList'
 import { dayName } from '../lib/dates'
-import { invoicesOf } from '../lib/invoices'
+import { firstOf, invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
 import { byCategory, spentIn } from '../lib/summary'
 import { type Pending, usePending } from '../offline/outbox'
@@ -96,7 +96,7 @@ function Subjects({ cycle, transactions, now, edit }: { cycle: Cycle; transactio
   const [month, setMonth] = useState('')
   const slices = byCategory(transactions, categories)
   const invoices = plans?.length ? invoicesOf(plans, cycle).slice(0, 6) : []
-  const invoice = invoices.find((i) => i.id === month) ?? invoices[0]
+  const invoice = invoices.find((i) => i.id === month) ?? firstOf(invoices, cycle)
   const has: Record<Subject, boolean> = { categories: slices.length > 0, plans: !!invoice, people: cycle.current && people.length > 0 }
   const options = (Object.keys(subjects) as Subject[]).filter((s) => has[s])
   const seen = has[chosen] ? chosen : options[0]

@@ -112,6 +112,10 @@ compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
 - O usuário informa o total e o número de parcelas, e o app cria as futuras.
 - Dá para cadastrar uma compra em andamento, por exemplo "estou na 4/10".
 - Cada compra mostra a data da última parcela e quanto libera por ciclo quando acabar.
+- A tela abre na próxima fatura. As parcelas da atual têm outro nome, porque o total dela, no cartão,
+  inclui também as compras à vista.
+- O arquivo do banco traz só a parcela do mês. Na primeira, com os centavos que sobram da divisão, as
+  seguintes podem ficar alguns centavos acima, até o banco confirmar a segunda.
 - Os meses são um seletor: escolher outra fatura troca o total e a lista na mesma tela, até a última
   parcela. O total mostra quanto muda em relação ao mês anterior.
 - Estorno e antecipação fazem parte da v1.
