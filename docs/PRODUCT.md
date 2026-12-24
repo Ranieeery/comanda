@@ -119,6 +119,9 @@ compras − estornos − pagamentos adiantados ± o que veio da fatura anterior
 - Importar uma **fatura que ainda não abriu** corrige a previsão pelo que o banco tem: valores que mudam,
   parcelas que ele não vai cobrar e compras novas. A correção vale daquele mês em diante. Nada fica
   confirmado, e dá para manter uma parcela que o banco não tem.
+- Se a fatura de um mês já foi importada e não trouxe uma parcela prevista, o app avisa no início e em
+  Faturas. Ele não encerra nada sozinho: a compra pode ter sido cancelada, antecipada ou só atrasada.
+  Até a pessoa decidir, a parcela continua contando.
 - Os meses são um seletor: escolher outra fatura troca o total e a lista na mesma tela, até a última
   parcela. O total mostra quanto muda em relação ao mês anterior.
 - Estorno e antecipação fazem parte da v1.

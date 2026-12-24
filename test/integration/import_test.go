@@ -193,6 +193,45 @@ func TestInvoiceAsTheBankCountsIt(t *testing.T) {
 	}
 }
 
+// The invoice came, and an instalment expected in it did not.
+func TestMissingInstalment(t *testing.T) {
+	t.Parallel()
+	c, _, _ := twoUsers(t)
+	c.account("credit_card", "Cartão")
+	_, opened := openInvoice("0.00")
+	last := opened.AddMonths(-1)
+	missing := func() (names []string) {
+		t.Helper()
+		for _, p := range call[[]store.Plan](c, http.StatusOK, "GET", "/api/plans?from="+last.String(), nil) {
+			for _, i := range p.Installments {
+				if i.Missing {
+					names = append(names, fmt.Sprintf("%s %d", p.Description, i.Number))
+				}
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	c.importFile(invoiceFile(last, "0.00", "1 -50.00 Loja A - Parcela 1/3", "1 -70.00 Loja B - Parcela 1/4", "2 -9.00 Loja C - Parcela 2/3"))
+	if got := missing(); len(got) != 0 {
+		t.Errorf("the next invoice was not imported yet: %v", got)
+	}
+	c.importFile(invoiceFile(opened, "0.00", "0 -50.00 Loja A - Parcela 2/3", "1 -20.00 Loja D - Parcela 1/2"))
+	if got := missing(); !slices.Equal(got, []string{"Loja B 2", "Loja C 3"}) {
+		t.Errorf("missing: %v", got) // and not the ones of the months to come
+	}
+
+	// Ending it takes the ones after it too.
+	for _, p := range call[[]store.Plan](c, http.StatusOK, "GET", "/api/plans?from="+last.String(), nil) {
+		if p.Description == "Loja B" {
+			c.want(noContent, "DELETE", "/api/plans/"+p.ID.String()+"/expected?after="+p.Installments[1].Date.AddDays(-1).String())
+		}
+	}
+	if got := missing(); !slices.Equal(got, []string{"Loja C 3"}) {
+		t.Errorf("after ending one: %v", got)
+	}
+}
+
 // The bank also exports the invoices that did not open yet, and knows better what comes in them.
 func TestForecastFromTheBank(t *testing.T) {
 	t.Parallel()

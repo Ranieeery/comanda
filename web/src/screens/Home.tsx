@@ -9,6 +9,7 @@ import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
 import { Icon, Tile } from '../components/icons'
 import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
+import { missingIn } from '../components/MissingList'
 import { PaceCard } from '../components/PaceCard'
 import { PendingList } from '../components/PendingList'
 import { PeopleTiles } from '../components/PeopleTiles'
@@ -36,6 +37,7 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
   const accounts = useAccounts()
   const pending = usePending(useMe().data?.id)
   const [planning, setPlanning] = useState(false)
+  const missing = missingIn(usePlans(cycle).data ?? []).length
   const failed = [seen, transactions, categories, accounts].filter((q) => q.isError && !q.data)
   const latest = transactions.data?.filter((t) => !cycle?.current || t.date <= now).slice(0, 6) ?? []
   const cards = accounts.data?.filter((a) => a.kind === 'credit_card') ?? []
@@ -59,6 +61,17 @@ export function Home({ seen, picker, now, edit, notify }: CycleScreen) {
             <Slip cycle={cycle} now={now} />
             {cycle.current && !cycle.plan && accounts.data.length > 0 && (
               <button className="btn" onClick={() => setPlanning(true)}>Calcular quanto posso gastar</button>
+            )}
+            {cycle.current && missing > 0 && (
+              <div className="card tight">
+                <a className="row" href="#faturas">
+                  <span>
+                    <b>{missing === 1 ? '1 parcela não veio na fatura' : `${missing} parcelas não vieram na fatura`}</b>
+                    <small>Veja se foi cancelada ou antecipada</small>
+                  </span>
+                  <span className="link">Ver</span>
+                </a>
+              </div>
             )}
             {cycle.current && <PendingList entries={pending} now={now} edit={edit} />}
             <PaceCard key={cycle.id} cycle={cycle} transactions={transactions.data} now={now} />

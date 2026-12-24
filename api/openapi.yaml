@@ -1073,7 +1073,7 @@ components:
           description: The recorded and the expected ones, in order. Older ones may be missing.
           items:
             type: object
-            required: [transaction_id, number, date, amount_cents, shared_cents, expected, cycle]
+            required: [transaction_id, number, date, amount_cents, shared_cents, expected, missing, cycle]
             additionalProperties: false
             properties:
               transaction_id: { type: string, format: uuid }
@@ -1082,6 +1082,7 @@ components:
               amount_cents: { type: integer, format: int64 }
               shared_cents: { type: integer, format: int64, description: "The part of other people, always positive." }
               expected: { type: boolean }
+              missing: { type: boolean, description: "Expected in an invoice that was already imported, which did not have it." }
               cycle: { $ref: "#/components/schemas/Month" }
 
     Review:

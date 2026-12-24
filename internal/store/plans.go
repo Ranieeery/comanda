@@ -27,6 +27,7 @@ type PlanInstallment struct {
 	AmountCents   int64      `json:"amount_cents"`
 	SharedCents   int64      `json:"shared_cents"` // the part of other people
 	Expected      bool       `json:"expected"`
+	Missing       bool       `json:"missing"` // the invoice was imported, and did not have it
 	Cycle         date.Month `json:"cycle"`
 }
 
@@ -46,6 +47,10 @@ type PlanInput struct {
 func (s *Store) Plans(ctx context.Context, userID uuid.UUID, from date.Date) (plans []Plan, err error) {
 	err = s.as(ctx, userID, func(tx pgx.Tx) error {
 		n, err := calendars(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		imported, err := importedInvoices(ctx, tx, userID, &n)
 		if err != nil {
 			return err
 		}
@@ -73,6 +78,7 @@ func (s *Store) Plans(ctx context.Context, userID uuid.UUID, from date.Date) (pl
 				plans = append(plans, p)
 			}
 			i.Cycle = n.cycleOf(cycle, p.AccountID, i.Date)
+			i.Missing = i.Expected && imported[invoiceOf{p.AccountID, i.Cycle}]
 			last := &plans[len(plans)-1]
 			last.Installments = append(last.Installments, i)
 			return nil
@@ -80,6 +86,32 @@ func (s *Store) Plans(ctx context.Context, userID uuid.UUID, from date.Date) (pl
 		return err
 	})
 	return plans, err
+}
+
+type invoiceOf struct {
+	card  uuid.UUID
+	cycle date.Month
+}
+
+// importedInvoices tells which ones the user gave to the app. The bank charges the instalments of a
+// month when its invoice opens, so any file of it, even an early one, has them all.
+func importedInvoices(ctx context.Context, tx pgx.Tx, userID uuid.UUID, n *snapshot) (map[invoiceOf]bool, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT i.account_id, i.date_from, i.date_to FROM imports i JOIN accounts a ON a.user_id = $1 AND a.id = i.account_id
+		WHERE i.user_id = $1 AND a.kind = 'credit_card'`, userID)
+	if err != nil {
+		return nil, err
+	}
+	found := map[invoiceOf]bool{}
+	var card uuid.UUID
+	var from, to date.Date
+	_, err = pgx.ForEachRow(rows, []any{&card, &from, &to}, func() error {
+		if _, isInvoice := budget.Invoice(from, to); isInvoice {
+			found[invoiceOf{card, n.calendarOf(card).Of(to.AddDays(-1))}] = true
+		}
+		return nil
+	})
+	return found, err
 }
 
 // CreatePlan does nothing when the ID already exists, like CreateTransaction.

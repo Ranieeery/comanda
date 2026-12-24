@@ -7,9 +7,10 @@ import { Dialog, Problem } from '../components/Dialog'
 import { Eye } from '../components/Eye'
 import { Failed } from '../components/Failed'
 import { InstallmentRows, InvoiceMonths } from '../components/InvoiceMonths'
+import { MissingList } from '../components/MissingList'
 import type { ToastMessage } from '../components/Toast'
 import { cycleMonth } from '../lib/cycle'
-import { monthName } from '../lib/dates'
+import { monthName, shiftDay } from '../lib/dates'
 import { firstOf, invoicesOf } from '../lib/invoices'
 import { money } from '../lib/money'
 
@@ -41,6 +42,7 @@ export function Invoices({ now, month, go, notify }: Props) {
         {cycle && transactions.data && cards.map((account) => (
           <CardLimit key={account.id} cycle={cycle} account={account} transactions={transactions.data} several={cards.length > 1} now={now} notify={notify} />
         ))}
+        {cycle && plans.data && <MissingList plans={plans.data} cycle={cycle} now={now} open={setEditing} />}
         {plans.data?.length === 0 && (
           <div className="empty">
             <p>Nenhuma compra parcelada em aberto. Importe a fatura do cartão ou lance uma compra em mais de uma vez.</p>
@@ -64,7 +66,9 @@ function PlanDialog({ plan, cycle, now, close, notify }: { plan: Plan; cycle: Cy
   const end = useEndPlan()
   const remove = useDeletePlan()
   const [confirming, setConfirming] = useState(false)
-  const coming = plan.installments.filter((i) => i.expected && i.date > now)
+  const missing = plan.installments.find((i) => i.missing)
+  const after = missing ? shiftDay(missing.date, -1) : now
+  const coming = plan.installments.filter((i) => i.expected && i.date > after)
   const busy = end.isPending || remove.isPending
 
   async function run(change: () => Promise<unknown>, done: string) {
@@ -84,7 +88,7 @@ function PlanDialog({ plan, cycle, now, close, notify }: { plan: Plan; cycle: Cy
           <li key={i.number} className="line">
             <span>
               {i.number} de {plan.count}, {cycle.by_card && 'fatura de '}{monthName(cycleMonth(i.cycle, cycle.by_card), now)}
-              {i.expected && <span className="soft"> (prevista)</span>}
+              {i.expected && <span className="soft"> ({i.missing ? 'não veio' : 'prevista'})</span>}
             </span>
             <span>{money(-i.amount_cents)}</span>
           </li>
@@ -93,9 +97,13 @@ function PlanDialog({ plan, cycle, now, close, notify }: { plan: Plan; cycle: Cy
       {(end.error || remove.error) && <Problem text="Não consegui salvar. Tente de novo." />}
       {coming.length > 0 && (
         <>
-          <p className="soft">Pagou adiantado ou a compra foi estornada? Encerre as parcelas que ainda viriam.</p>
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => end.mutateAsync({ id: plan.id, after: now }), 'Parcelas futuras encerradas')}>
-            Encerrar {coming.length === 1 ? 'a parcela futura' : `as ${coming.length} parcelas futuras`}
+          <p className="soft">
+            {missing
+              ? `O banco não cobrou a parcela ${missing.number}. Se a compra foi cancelada ou paga adiantado, encerre. Se a cobrança só atrasou, deixe como está.`
+              : 'Pagou adiantado ou a compra foi estornada? Encerre as parcelas que ainda viriam.'}
+          </p>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => end.mutateAsync({ id: plan.id, after }), 'Parcelas encerradas')}>
+            Encerrar {coming.length === 1 ? `a parcela ${missing ? 'que não veio' : 'futura'}` : `as ${coming.length} parcelas ${missing ? 'que faltam' : 'futuras'}`}
           </button>
         </>
       )}

@@ -133,7 +133,7 @@ export const usePlans = (cycle?: Cycle) =>
     queryFn: async () => {
       // The bank may put in an invoice what is dated some days before it opens.
       const plans = await send(api.GET('/api/plans', { params: { query: { from: shiftDay(cycle!.from, -40) } } }))
-      return plans.filter((p) => p.installments.some((i) => i.cycle >= cycle!.id))
+      return plans.filter((p) => p.installments.some((i) => i.cycle >= cycle!.id || i.missing))
     },
   })
 export const useImports = () => useQuery({ queryKey: ['imports'], queryFn: () => send(api.GET('/api/imports')) })

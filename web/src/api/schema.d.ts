@@ -887,6 +887,8 @@ export interface components {
                  */
                 shared_cents: number;
                 expected: boolean;
+                /** @description Expected in an invoice that was already imported, which did not have it. */
+                missing: boolean;
                 cycle: components["schemas"]["Month"];
             }[];
         };

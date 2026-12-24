@@ -330,6 +330,33 @@ test('imports the card, reconciles, and does not import twice', async ({ page })
   expect(sent).toMatchObject({ items: [], opening_cents: 250_000 })
 })
 
+test('tells of an instalment that did not come in the invoice', async ({ page }) => {
+  await page.clock.setFixedTime('2026-12-22T15:00:00Z')
+  await signIn(page)
+  // As if the one of this month had been expected, and not in the file.
+  await page.route('**/api/plans?*', async (route) => {
+    const response = await route.fetch()
+    const plans = await response.json()
+    const found = plans.find((p: { description: string }) => p.description === 'Eletro Exemplo').installments[0]
+    Object.assign(found, { expected: true, missing: true })
+    await route.fulfill({ response, json: plans })
+  })
+  let ended = ''
+  await page.route('**/api/plans/*/expected?*', (route) => {
+    ended = route.request().url()
+    return route.fulfill({ status: 204 })
+  })
+  await page.reload()
+  await page.getByRole('link', { name: /1 parcela não veio na fatura/ }).click()
+  await expect(page.getByRole('heading', { name: 'Não vieram na fatura' })).toBeVisible()
+  await page.getByRole('button', { name: /Eletro Exemplo Parcela 10 de 12, em janeiro/ }).click()
+  await expect(dialog(page)).toContainText('O banco não cobrou a parcela 10.')
+  await expect(dialog(page)).toContainText('(não veio)')
+  await dialog(page).getByRole('button', { name: 'Encerrar as 3 parcelas que faltam' }).click()
+  await expect(page.getByText('Parcelas encerradas')).toBeVisible()
+  expect(ended).toContain('after=2026-11-24') // the day before it, so that it goes too
+})
+
 test('the next invoice of the bank corrects what is expected', async ({ page }) => {
   await page.clock.setFixedTime('2026-12-22T15:00:00Z')
   await signIn(page)
