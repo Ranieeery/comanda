@@ -239,6 +239,9 @@ Meta de R$ 0 por mês e teto de R$ 30. Limites consultados em 22/12/2026:
 | [Cloud Run](https://cloud.google.com/run/pricing) | 2 milhões de requisições, 180 mil vCPU-segundos e 360 mil GiB-segundos por mês |
 | [Neon](https://neon.com/pricing) | 1 GB e 100 CU-horas por projeto. Suspende após 5 min parado e restaura só as últimas 6 horas |
 
+- A cota do Cloud Run é um desconto calculado pelo preço de Iowa. Em São Paulo, que custa mais, os 180 mil
+  vCPU-segundos rendem cerca de 128 mil. Medido em 24/12/2026: dois dias com 26 envios gastaram menos de
+  6 mil, incluindo as tarefas de migração, backup e avisos.
 - No máximo uma instância e alerta de orçamento.
 - O primeiro acesso depois de um tempo parado é mais lento. O PWA mostra os últimos dados
   enquanto espera.

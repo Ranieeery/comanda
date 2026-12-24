@@ -72,7 +72,6 @@ daqui, amigos podem ser convidados.
 | O `FITID` da parcela se mantém entre os ciclos? | Comparar duas faturas seguidas | Fim do ciclo seguinte |
 | A compra do dia do fechamento cai mesmo na fatura seguinte? O app assume que sim | Conferir na fatura fechada | Fim do ciclo |
 | O MCP do Nubank aceita um app próprio, e traz fatura e parcelas? | Testar quando o acesso for liberado | Sem data |
-| Quanto da cota gratuita do Cloud Run vale em São Paulo? | Medir no primeiro deploy | Entrega 1 |
 
 ## Depois da v1
 
